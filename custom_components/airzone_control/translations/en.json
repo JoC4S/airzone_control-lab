@@ -339,6 +339,9 @@
       }
     },
     "switch": {
+      "antifreeze": {
+        "name": "Antifreeze protection"
+      },
       "acs_power": {
         "name": "DHW power"
       },
