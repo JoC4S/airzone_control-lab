@@ -93,6 +93,16 @@
       },
       "erv_mode": {
         "name": "Modo ERV"
+      },
+      "eco_adapt": {
+        "name": "Modo Eco-Adapt",
+        "state": {
+          "off": "Apagado",
+          "manual": "Manual",
+          "a": "Eco",
+          "a_p": "Eco+",
+          "a_pp": "Eco++"
+        }
       }
     },
     "sensor": {
