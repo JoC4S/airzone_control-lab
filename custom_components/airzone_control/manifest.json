@@ -3,7 +3,7 @@
   "name": "Airzone Control Lab (setpoint and zone power)",
   "documentation": "https://github.com/JoC4S/airzone_control-lab",
   "issue_tracker": "https://github.com/JoC4S/airzone_control-lab/issues",
-  "version": "1.9.1-lab.4",
+  "version": "1.9.1-lab.5",
   "requirements": [],
   "codeowners": [
     "@tecnoyfoto"
