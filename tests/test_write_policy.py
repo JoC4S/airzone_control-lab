@@ -20,11 +20,14 @@ SPEC.loader.exec_module(MODULE)
 AirzoneWritePolicyError = MODULE.AirzoneWritePolicyError
 build_zone_setpoint_payload = MODULE.build_zone_setpoint_payload
 build_zone_power_payload = MODULE.build_zone_power_payload
+build_zone_mode_payload = MODULE.build_zone_mode_payload
 validate_zone_setpoint_request = MODULE.validate_zone_setpoint_request
 validate_zone_power_request = MODULE.validate_zone_power_request
+validate_zone_mode_request = MODULE.validate_zone_mode_request
 validate_zone_setpoint_limits = MODULE.validate_zone_setpoint_limits
 validate_zone_setpoint_response = MODULE.validate_zone_setpoint_response
 validate_zone_power_response = MODULE.validate_zone_power_response
+validate_zone_mode_response = MODULE.validate_zone_mode_response
 
 
 class AirzoneWritePolicyTests(unittest.TestCase):
@@ -101,6 +104,44 @@ class AirzoneWritePolicyTests(unittest.TestCase):
             validate_zone_power_response(
                 {"data": [{"systemID": 1, "zoneID": 4, "on": 0}]},
                 1, 3, False,
+            )
+
+    def test_accepts_only_advertised_zone_mode_and_enables_zone(self) -> None:
+        self.assertEqual(
+            validate_zone_mode_request("PUT", "/hvac", {"systemID": 1, "zoneID": 2, "on": 1, "mode": 3}, {2, 3}),
+            {"systemID": 1, "zoneID": 2, "on": 1, "mode": 3},
+        )
+
+    def test_rejects_mode_not_advertised_for_zone(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_mode_request("PUT", "/hvac", {"systemID": 1, "zoneID": 2, "on": 1, "mode": 2}, {3})
+
+    def test_rejects_mode_write_without_on_one(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_mode_request("PUT", "/hvac", {"systemID": 1, "zoneID": 2, "on": 0, "mode": 3}, {3})
+
+    def test_rejects_extra_fields_in_mode_write(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_mode_request("PUT", "/hvac", {"systemID": 1, "zoneID": 2, "on": 1, "mode": 3, "speed": 2}, {3})
+
+    def test_accepts_matching_mode_acknowledgement(self) -> None:
+        validate_zone_mode_response(
+            {"data": [{"systemID": 1, "zoneID": 2, "on": 1, "mode": 3}]},
+            1, 2, 3,
+        )
+
+    def test_rejects_mode_acknowledgement_for_different_zone(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_mode_response(
+                {"data": [{"systemID": 1, "zoneID": 4, "on": 1, "mode": 3}]},
+                1, 2, 3,
+            )
+
+    def test_rejects_mismatched_mode_acknowledgement(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_mode_response(
+                {"data": [{"systemID": 1, "zoneID": 2, "on": 1, "mode": 2}]},
+                1, 2, 3,
             )
 
     def test_accepts_zone_temperature_bounds_inclusive(self) -> None:
