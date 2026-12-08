@@ -2,6 +2,16 @@
 
 # Changelog
 
+## 1.9.1-lab.9 - Per-zone Sleep control
+
+### Added
+
+- Per-zone Sleep selector wherever the `sleep` field is exposed.
+- Allowed values: off, 30, 60 and 90 minutes.
+- Strict write allow-list for `systemID`, `zoneID`, `on` and `sleep`.
+- The current `on` value is copied from the latest zone state and must match it; the operation does not request a power-state change.
+- Zone validation and WebServer acknowledgement checks for both `sleep` and `on`.
+
 ## 1.9.1 - 2026-09-15
 
 ### Added
