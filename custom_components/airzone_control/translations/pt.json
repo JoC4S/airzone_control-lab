@@ -25,8 +25,14 @@
       "ventilation": {
         "name": "Ventilação"
       },
-      "sleep": {
-        "name": "Sleep"
+      "sleep_mode": {
+        "name": "Sleep mode",
+        "state": {
+          "off": "Off",
+          "30_min": "30 minutes",
+          "60_min": "60 minutes",
+          "90_min": "90 minutes"
+        }
       },
       "slats_vertical": {
         "name": "Vertical slats"
