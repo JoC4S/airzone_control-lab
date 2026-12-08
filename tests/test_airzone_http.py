@@ -29,6 +29,8 @@ class AirzoneHttpClientTests(unittest.IsolatedAsyncioTestCase):
         *,
         status: int = 200,
         response_payload: object | None = None,
+        method: str = "POST",
+        request_body: dict[str, object] | None = None,
     ) -> tuple[object, dict[str, object]]:
         observed: dict[str, object] = {}
 
@@ -71,11 +73,12 @@ class AirzoneHttpClientTests(unittest.IsolatedAsyncioTestCase):
         try:
             address = server.sockets[0].getsockname()
             client = AirzoneHttpClient()
-            result = await client.post_json(
+            result = await client.request_json(
+                method,
                 "127.0.0.1",
                 int(address[1]),
                 "/api/v1/hvac",
-                {"systemID": 0, "zoneID": 0},
+                request_body or {"systemID": 0, "zoneID": 0},
             )
             return result, observed
         finally:
@@ -93,6 +96,33 @@ class AirzoneHttpClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(headers["user-agent"], "aioairzone")
         self.assertEqual(headers["accept"], "*/*")
         self.assertEqual(observed["body"], {"systemID": 0, "zoneID": 0})
+
+    async def test_put_matches_legacy_request_shape(self) -> None:
+        body = {"systemID": 1, "zoneID": 2, "setpoint": 22.5}
+        result, observed = await self._call_client(
+            method="PUT",
+            request_body=body,
+            response_payload={"data": [body]},
+        )
+
+        self.assertEqual(result, {"data": [body]})
+        self.assertEqual(observed["request_line"], "PUT /api/v1/hvac HTTP/1.1")
+        headers = observed["headers"]
+        self.assertEqual(headers["content-type"], "text/json")
+        self.assertEqual(headers["user-agent"], "aioairzone")
+        self.assertEqual(headers["accept"], "*/*")
+        self.assertEqual(observed["body"], body)
+
+    async def test_unsupported_http_method_is_rejected(self) -> None:
+        client = AirzoneHttpClient()
+        with self.assertRaises(ValueError):
+            await client.request_json(
+                "DELETE",
+                "127.0.0.1",
+                3000,
+                "/api/v1/hvac",
+                {},
+            )
 
     async def test_non_200_status_raises(self) -> None:
         async def handle(
