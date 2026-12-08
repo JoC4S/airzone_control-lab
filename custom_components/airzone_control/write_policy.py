@@ -58,8 +58,14 @@ def validate_zone_setpoint_request(
 def validate_zone_setpoint_limits(zone: dict[str, Any], setpoint: float) -> None:
     """Apply the same default min/max bounds exposed by the zone climate entity."""
     try:
-        minimum = float(zone.get("minTemp", zone.get("mintemp", 15)))
-        maximum = float(zone.get("maxTemp", zone.get("maxtemp", 30)))
+        minimum_raw = zone.get("minTemp")
+        if minimum_raw is None:
+            minimum_raw = zone.get("mintemp")
+        maximum_raw = zone.get("maxTemp")
+        if maximum_raw is None:
+            maximum_raw = zone.get("maxtemp")
+        minimum = float(15 if minimum_raw is None else minimum_raw)
+        maximum = float(30 if maximum_raw is None else maximum_raw)
         requested = float(setpoint)
     except (TypeError, ValueError) as err:
         raise AirzoneWritePolicyError("Zone temperature limits or setpoint are invalid") from err
