@@ -446,33 +446,42 @@ def validate_zone_power_response(
             f"Airzone response confirms on={response_on}, expected on={expected_on}"
         )
 
-_STAGE_WRITE_TO_READ_FIELD = {
-    "heatstage": "heatStage",
-    "coldstage": "coldStage",
+_STAGE_WRITE_TO_READ_FIELDS = {
+    "heatstage": ("heatStage", "heatstage"),
+    "coldstage": ("coldStage", "coldstage"),
 }
 _STAGE_ADVERTISED_FIELDS = {
-    "heatstage": "heatStages",
-    "coldstage": "coldStages",
+    "heatstage": ("heatStages", "heatstages"),
+    "coldstage": ("coldStages", "coldstages"),
 }
+
+
+def _first_zone_integer(zone: dict[str, Any], keys: tuple[str, ...]) -> int | None:
+    """Read an integer field from the API's documented or legacy casing."""
+    for key in keys:
+        if key not in zone or zone[key] is None:
+            continue
+        value = zone[key]
+        if isinstance(value, bool):
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+    return None
 
 
 def allowed_zone_stages(zone: dict[str, Any], stage_field: str) -> set[int]:
-    """Return only the ordered stage values advertised for this zone.
+    """Return only the stage values advertised for this zone.
 
-    Airzone reports a numeric stage capability (1=Air, 2=Radiant,
-    3=Combined) separately from the active stage. The capability value
-    bounds the selectable values.
+    Airzone's Local API manual uses lowercase `heatstages`/`coldstages`.
+    Some WebServer payloads use the camel-case variants, so both forms are
+    accepted. The numeric capability is the highest available stage.
     """
-    advertised_field = _STAGE_ADVERTISED_FIELDS.get(stage_field)
-    if advertised_field is None:
+    advertised_fields = _STAGE_ADVERTISED_FIELDS.get(stage_field)
+    if advertised_fields is None:
         return set()
-    raw = zone.get(advertised_field)
-    if isinstance(raw, bool):
-        return set()
-    try:
-        maximum = int(raw)
-    except (TypeError, ValueError):
-        return set()
+    maximum = _first_zone_integer(zone, advertised_fields)
     if maximum not in (1, 2, 3):
         return set()
     return set(range(1, maximum + 1))
@@ -490,7 +499,7 @@ def build_zone_stage_payload(
         raise AirzoneWritePolicyError("systemID must be a positive integer")
     if isinstance(zone_id, bool) or not isinstance(zone_id, int) or zone_id <= 0:
         raise AirzoneWritePolicyError("zoneID must be a positive integer")
-    if stage_field not in _STAGE_WRITE_TO_READ_FIELD:
+    if stage_field not in _STAGE_WRITE_TO_READ_FIELDS:
         raise AirzoneWritePolicyError("Only heatstage or coldstage may be written")
     if isinstance(stage, bool) or not isinstance(stage, int) or stage not in (1, 2, 3):
         raise AirzoneWritePolicyError("stage must be 1 (Air), 2 (Radiant) or 3 (Combined)")
@@ -509,7 +518,7 @@ def validate_zone_stage_request(
     """Allow only an exact one-zone heatstage or coldstage PUT."""
     if method.upper() != "PUT" or path != "/hvac":
         raise AirzoneWritePolicyError("Only PUT /hvac is permitted for laboratory stage writes")
-    if stage_field not in _STAGE_WRITE_TO_READ_FIELD:
+    if stage_field not in _STAGE_WRITE_TO_READ_FIELDS:
         raise AirzoneWritePolicyError("Only heatstage or coldstage may be written")
     expected_keys = frozenset({"systemID", "zoneID", stage_field})
     if not isinstance(body, dict) or frozenset(body) != expected_keys:
@@ -521,46 +530,53 @@ def validate_zone_stage_request(
     )
 
 
+def validate_zone_stage_write_response(response: Any) -> None:
+    """Check the immediate HTTP 200 response for an explicit Airzone error.
+
+    The Local API manual says a successful PUT returns the system parameters;
+    it does not guarantee that the selected zone's full `on` and stage fields
+    are included in a fixed `data[0]` object. The coordinator therefore
+    verifies the actual state using a fresh HVAC POST after this acknowledgement.
+    """
+    if not isinstance(response, dict):
+        raise AirzoneWritePolicyError("Airzone returned no JSON object for the stage write")
+    errors = response.get("errors")
+    if errors:
+        raise AirzoneWritePolicyError(f"Airzone reported a write error: {errors}")
+
+
 def validate_zone_stage_response(
-    response: Any,
+    zone_data: Any,
     system_id: int,
     zone_id: int,
     stage_field: str,
     stage: int,
     expected_on: int,
 ) -> None:
-    """Require Airzone to confirm the same zone, stage and unchanged power state."""
-    response_field = _STAGE_WRITE_TO_READ_FIELD.get(stage_field)
-    if response_field is None:
+    """Verify a fresh HVAC readback for the target zone, stage and power state."""
+    read_fields = _STAGE_WRITE_TO_READ_FIELDS.get(stage_field)
+    if read_fields is None:
         raise AirzoneWritePolicyError("Unknown stage response field")
     if expected_on not in (0, 1):
         raise AirzoneWritePolicyError("The previous zone power state is invalid")
-    if not isinstance(response, dict):
-        raise AirzoneWritePolicyError("Airzone returned no JSON object for the stage write")
-    errors = response.get("errors")
-    if errors:
-        raise AirzoneWritePolicyError(f"Airzone reported a write error: {errors}")
-    data = response.get("data")
-    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
-        raise AirzoneWritePolicyError("Airzone response does not contain HVAC data")
-    zone_data = data[0]
+    if not isinstance(zone_data, dict):
+        raise AirzoneWritePolicyError("The HVAC readback does not contain a zone object")
     try:
         response_system_id = int(zone_data["systemID"])
         response_zone_id = int(zone_data["zoneID"])
         response_on = int(zone_data["on"])
-        response_stage = int(zone_data[response_field])
     except (KeyError, TypeError, ValueError) as err:
         raise AirzoneWritePolicyError(
-            "Airzone response does not confirm the zone, power and requested stage"
+            "The HVAC readback does not identify the zone or confirm its power state"
         ) from err
+    response_stage = _first_zone_integer(zone_data, read_fields)
     if response_system_id != system_id or response_zone_id != zone_id:
-        raise AirzoneWritePolicyError("Airzone response refers to a different zone")
+        raise AirzoneWritePolicyError("The HVAC readback refers to a different zone")
     if response_on != expected_on:
         raise AirzoneWritePolicyError(
-            f"Airzone response changed on from {expected_on} to {response_on}"
+            f"The HVAC readback changed on from {expected_on} to {response_on}"
         )
     if response_stage != stage:
         raise AirzoneWritePolicyError(
-            f"Airzone response confirms {response_field}={response_stage}; expected {stage}"
+            f"The HVAC readback confirms {stage_field}={response_stage}; expected {stage}"
         )
-
