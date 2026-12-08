@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 1.9.1-lab.18 - Antifreeze retained as read-only status
+
+### Fixed
+
+- Removed the experimental Antifreeze switch because the WebServer returned HTTP 200 to the PUT, but the subsequent HVAC readback confirmed that the field had not changed.
+- Removed `antifreeze` from the write allow-list. The parameter is not listed among the Local API's documented PUT fields.
+- Kept the per-zone binary sensor and renamed it `Antifreeze protection status`.
+- The local laboratory profile no longer loads the Switch platform, which had only been enabled for the Antifreeze write attempt.
+
+### Note
+
+- Antifreeze remains read-only through the documented Local API. No Home Assistant control is exposed until a compatible and verifiable write path is available.
+
+
 ## 1.9.1-lab.17 - Per-zone Antifreeze control
 
 ### Added
