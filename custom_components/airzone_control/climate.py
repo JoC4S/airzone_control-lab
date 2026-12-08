@@ -184,9 +184,9 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         self._zone_id = int(zone_id)
         self._attr_name = name
         self._attr_unique_id = coordinator.scoped_unique_id(f"{DOMAIN}_climate_{self._system_id}_{self._zone_id}")
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_supported_features = (
-            0
+            ClimateEntityFeature(0)
             if getattr(coordinator, "read_only", False)
             else (
                 ClimateEntityFeature.TARGET_TEMPERATURE
@@ -243,7 +243,7 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         return super().available and self._zone() is not None
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         z = self._zone()
         if not z:
             return None
@@ -251,7 +251,7 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         return float(t) if t is not None else None
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         z = self._zone()
         if not z:
             return None
@@ -373,9 +373,9 @@ class AirzoneMasterClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity)
         self._zone_ids: List[int] = [int(z) for z in zone_ids]
         self._attr_name = f"Termostato Maestro S{self._system_id}"
         self._attr_unique_id = coordinator.scoped_unique_id(f"{DOMAIN}_master_{self._system_id}")
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_supported_features = (
-            0
+            ClimateEntityFeature(0)
             if getattr(coordinator, "read_only", False)
             else (
                 ClimateEntityFeature.TARGET_TEMPERATURE
@@ -432,7 +432,7 @@ class AirzoneMasterClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity)
         return super().available and bool(self._zones())
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         zones = self._zones()
         temps = []
         for z in zones:
@@ -450,7 +450,7 @@ class AirzoneMasterClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity)
         return sum(temps) / len(temps)
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         zones = self._zones()
         targets = []
         for z in zones:
@@ -633,9 +633,9 @@ class AirzoneGroupClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         ]
         self._attr_name = name
         self._attr_unique_id = coordinator.scoped_unique_id(f"{DOMAIN}_group_{self._group_id}")
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_supported_features = (
-            0
+            ClimateEntityFeature(0)
             if getattr(coordinator, "read_only", False)
             else (
                 ClimateEntityFeature.TARGET_TEMPERATURE
@@ -696,7 +696,7 @@ class AirzoneGroupClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         return super().available and bool(self._zones())
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         zones = self._zones()
         temps = []
         for z in zones:
@@ -708,7 +708,7 @@ class AirzoneGroupClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         return sum(temps) / len(temps)
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         zones = self._zones()
         targets = []
         for z in zones:
