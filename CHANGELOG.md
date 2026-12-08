@@ -2,6 +2,24 @@
 
 # Changelog
 
+## 1.9.1-lab.16 - Local IAQ polling and CAI state
+
+### Added
+
+- Local IAQ sensor polling through `GET /api/v1/iaq`, using numeric `systemid` and `iaqsensorid` parameters.
+- Polling is restricted to the IAQ endpoint and positive identifiers; generic GET access and IAQ writes remain disabled.
+- Sensor IDs declared by `num_airqsensors` are queried. If the WebServer does not provide that count, only IAQ sensor ID 1 is probed.
+- IAQ responses may be returned as `data`, `systems`, a list, or a direct record.
+
+### Fixed
+
+- The zone `aq_quality` sensor displays `Bueno` when the received value is `1`. Other codes remain numeric until their mapping is verified.
+
+### Validation pending
+
+- IAQ polling must be tested against the real WebServer. The route and query parameters are based on community Local API examples; compatibility with all firmware versions is not assumed.
+
+
 ## 1.9.1-lab.15 - Eco-Adapt state labels and temperature unit name
 
 ### Fixed
