@@ -186,13 +186,9 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         self._attr_unique_id = coordinator.scoped_unique_id(f"{DOMAIN}_climate_{self._system_id}_{self._zone_id}")
         self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_supported_features = (
-            ClimateEntityFeature(0)
-            if getattr(coordinator, "read_only", False)
-            else (
-                ClimateEntityFeature.TARGET_TEMPERATURE
-                | ClimateEntityFeature.TURN_ON
-                | ClimateEntityFeature.TURN_OFF
-            )
+            ClimateEntityFeature.TARGET_TEMPERATURE
+            if getattr(coordinator, "allow_zone_setpoint_writes", False)
+            else ClimateEntityFeature(0)
         )
 
     @property
@@ -314,10 +310,10 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         if temp is None:
             return
         value = float(temp)
-        await self.coordinator.async_set_zone_params(
+        await self.coordinator.async_set_zone_temperature(
             self._system_id,
             self._zone_id,
-            setpoint=value,
+            value,
         )
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
