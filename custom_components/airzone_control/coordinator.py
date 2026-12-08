@@ -900,6 +900,14 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             except Exception:
                 pass
 
+        # The current HVAC poll has already populated self.systems before
+        # IAQ polling runs, including during the coordinator's first refresh.
+        for sid in (self.systems or {}).keys():
+            try:
+                ids.add(int(sid))
+            except Exception:
+                pass
+
         for (sid, _iid) in (self.iaqs or {}).keys():
             try:
                 ids.add(int(sid))
