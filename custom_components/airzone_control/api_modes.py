@@ -112,6 +112,25 @@ def allowed_hvac_modes_for_zone(zone: dict) -> List[HVACMode]:
     return allowed
 
 
+def power_control_hvac_mode_for_zone(zone: dict) -> HVACMode | None:
+    """Return only the zone current operating mode, or None if ambiguous."""
+    allowed = allowed_hvac_modes_for_zone(zone)
+    operating_modes = [mode for mode in allowed if mode is not HVACMode.OFF]
+    if not operating_modes:
+        return None
+
+    raw_mode = zone.get("mode")
+    try:
+        current = API_TO_HVAC_MODE.get(int(raw_mode))
+    except (TypeError, ValueError):
+        current = None
+
+    if current in operating_modes:
+        return current
+    if len(operating_modes) == 1:
+        return operating_modes[0]
+    return None
+
 def translate_current_mode(zone: dict, allowed: Iterable[HVACMode]) -> HVACMode:
     """Traduce zone['mode'] al HVACMode dentro de *allowed* con reglas seguras:
        - on==0 → OFF
