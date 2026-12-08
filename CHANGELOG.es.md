@@ -2,6 +2,21 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.11 - Etapas de control por zona
+
+### Añadido
+
+- Selectores independientes de etapa de calor y etapa de frío por zona.
+- Estados disponibles: Aire, Radiante y Combinado, limitados por las capacidades anunciadas por la Local API.
+- Escrituras individuales mediante `heatstage` o `coldstage`, sin incluir ni modificar el estado `on`.
+- Validación de la zona, capacidad disponible, etapa solicitada, respuesta del WebServer y conservación del estado de encendido.
+
+### Limitaciones
+
+- Solo se crean los selectores cuando la zona publica los campos de etapa activa y etapas disponibles.
+- El modo HVAC (Calor/Frío) y las etapas de control son controles independientes.
+- La escritura todavía requiere validación en el WebServer real.
+
 ## 1.9.1-lab.10 - Nombre de las entidades Sleep
 
 ### Corregido
