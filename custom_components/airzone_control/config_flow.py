@@ -56,12 +56,13 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import AirzoneCoordinator
+from .airzone_http import AirzoneHttpClient, AirzoneHttpError
 from .coordinator_cloud import CloudApiError, async_cloud_login
 
 _LOGGER = logging.getLogger(__name__)
 
 # Rutas candidatas de la Local API
-CANDIDATE_PREFIXES: list[str] = ["", "/api/v1", "/airzone/local/api/v1", "/lapi/v1"]
+CANDIDATE_PREFIXES: list[str] = ["/api/v1"]
 
 # Máximo de grupos configurables vía UI "bonita"
 MAX_GROUP_SLOTS = 8
@@ -90,45 +91,24 @@ async def _probe_one(
     *,
     verify_ssl: bool = DEFAULT_VERIFY_SSL,
 ) -> bool:
-    """Devuelve True si el Airzone responde en esta combinación host/port/prefix."""
+    """Comprueba una única ruta Local API mediante el transporte compatible."""
+    del hass, verify_ssl
     pref = _normalize_prefix(prefix)
-    timeout = 6
-    session = async_get_clientsession(hass)
-    candidates = [
-        (f"http://{host}:{port}{pref}", None),
-        (f"https://{host}:3443{pref}", None if verify_ssl else False),
-    ]
+    if pref != "/api/v1":
+        return False
 
-    for base, ssl_option in candidates:
-        try:
-            try:
-                with async_timeout.timeout(timeout):
-                    async with session.get(
-                        f"{base}/webserver",
-                        timeout=timeout,
-                        ssl=ssl_option,
-                    ) as response:
-                        if 200 <= response.status < 300:
-                            return True
-            except (aiohttp.ClientError, TimeoutError, ValueError):
-                pass
-
-            try:
-                with async_timeout.timeout(timeout):
-                    async with session.post(
-                        f"{base}/webserver",
-                        json={},
-                        timeout=timeout,
-                        ssl=ssl_option,
-                    ) as response:
-                        if 200 <= response.status < 300:
-                            return True
-            except (aiohttp.ClientError, TimeoutError, ValueError):
-                pass
-        except (aiohttp.ClientError, TimeoutError, ValueError):
-            continue
-
-    return False
+    try:
+        payload = await AirzoneHttpClient().post_json(
+            host,
+            port,
+            f"{pref}/webserver",
+            {},
+            timeout=10,
+        )
+    except AirzoneHttpError as err:
+        _LOGGER.debug("Airzone local probe failed: %s", err)
+        return False
+    return isinstance(payload, dict)
 
 
 async def _autodetect_prefix(
@@ -841,45 +821,26 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         *,
         verify_ssl: bool = DEFAULT_VERIFY_SSL,
     ) -> dict[str, str]:
-        """Intenta obtener zonas desde un prefijo concreto."""
+        """Lee el mapa de zonas con una sola petición HTTP POST."""
+        del verify_ssl
         pref = _normalize_prefix(prefix)
-        session = async_get_clientsession(self.hass)
-        attempts: list[tuple[str, dict[str, Any] | None, dict[str, Any] | None]] = [
-            ("POST", None, {"systemID": 0, "zoneID": 0}),
-            ("POST", None, {"systemId": 0, "zoneId": 0}),
-            ("GET", {"systemid": 0, "zoneid": 0}, None),
-            ("GET", {"systemID": 0, "zoneID": 0}, None),
-        ]
+        if pref != "/api/v1":
+            return {}
 
-        candidates = [
-            (f"http://{host}:{port}{pref}/hvac", None),
-            (
-                f"https://{host}:3443{pref}/hvac",
-                None if verify_ssl else False,
-            ),
-        ]
+        try:
+            payload = await AirzoneHttpClient().post_json(
+                host,
+                port,
+                f"{pref}/hvac",
+                {"systemID": 0, "zoneID": 0},
+                timeout=10,
+            )
+        except AirzoneHttpError as err:
+            _LOGGER.debug("Could not load Airzone zones: %s", err)
+            return {}
 
-        for url, ssl_option in candidates:
-            for method, params, body in attempts:
-                try:
-                    with async_timeout.timeout(6):
-                        async with session.request(
-                            method,
-                            url,
-                            params=params,
-                            json=body,
-                            ssl=ssl_option,
-                        ) as response:
-                            if not 200 <= response.status < 300:
-                                continue
-                            payload = await response.json(content_type=None)
-                            zones = _parse_zones_from_response(payload)
-                            if zones:
-                                return zones
-                except (aiohttp.ClientError, TimeoutError, ValueError):
-                    continue
+        return _parse_zones_from_response(payload)
 
-        return {}
 
     async def _load_zones_map(self) -> dict[str, str]:
         """Obtiene el mapa de zonas desde el coordinator cargado o, si es local, desde la API."""
@@ -959,7 +920,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
 
         is_cloud = self._entry.data.get(CONF_CONNECTION_TYPE, CONNECTION_TYPE_LOCAL) == CONNECTION_TYPE_CLOUD
         default_scan = DEFAULT_CLOUD_SCAN_INTERVAL if is_cloud else DEFAULT_SCAN_INTERVAL
-        min_scan = 15 if is_cloud else 5
+        min_scan = 15 if is_cloud else 60
         current_scan = self._entry.options.get(CONF_SCAN_INTERVAL, default_scan)
         current_verify_ssl = self._entry.options.get(
             CONF_VERIFY_SSL,
