@@ -2,7 +2,9 @@
 
 # Airzone Control for Home Assistant
 
-> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile reads HVAC data through a single `POST /api/v1/hvac` request over HTTP port `3000`, with a minimum interval of 60 seconds. It polls IAQ sensors through `GET /api/v1/iaq`, restricted to positive `systemid` and `iaqsensorid` parameters; generic GET access and IAQ writes remain disabled. Permitted HVAC writes remain one-zone operations and cover the setpoint, power state, advertised HVAC mode, fan speed, Sleep timer, heating/cooling stages, Eco-Adapt and Antifreeze. The new `Antifreeze protection` switch is created only for zones reporting `antifreeze`; it sends only `systemID`, `zoneID` and `antifreeze` (0/1), then verifies the result through a fresh HVAC read and confirms the `on` state did not change. Antifreeze write support is based on a community implementation and requires validation against the real WebServer. Existing controls retain their strict field allow-lists and readback checks. This branch is for incremental Local API testing and is not a replacement for the full `1.9.1` integration; the Cloud path is outside this test.
+> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile reads HVAC data through a single `POST /api/v1/hvac` request over HTTP port `3000`, with a minimum interval of 60 seconds. It polls IAQ sensors through `GET /api/v1/iaq`, restricted to positive `systemid` and `iaqsensorid` parameters; generic GET access and IAQ writes remain disabled. Permitted HVAC writes remain one-zone operations covering the setpoint, power state, advertised HVAC mode, fan speed, Sleep timer, heating/cooling stages and Eco-Adapt. Antifreeze is exposed only as a per-zone binary status sensor, named `Antifreeze protection status`; no switch is published because `antifreeze` is not listed among documented PUT parameters and the real WebServer test did not confirm the change. This branch is for incremental Local API testing and is not a replacement for the full `1.9.1` integration; the Cloud path is outside this test.
+
+
 
 
 
@@ -73,7 +75,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.17`. Do not select the stable `1.9.1` version.
+**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.18`. Do not select the stable `1.9.1` version.
 
 ### Manual
 
