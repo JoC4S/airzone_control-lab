@@ -2,7 +2,7 @@
 
 # Airzone Control para Home Assistant
 
-> **Rama experimental: `experimental-ha-2026.12`.** Esta variante Local API es deliberadamente de solo lectura. Realiza una sola lectura `POST /api/v1/hvac` por HTTP en el puerto `3000`, con un intervalo mínimo de 60 segundos. No consulta IAQ, metadatos del WebServer ni el registro del driver. No expone selects, switches o botones y bloquea los métodos de escritura de clima e IAQ. No sustituye a la integración completa `1.9.1`; se utiliza únicamente para aislar problemas de comunicación. La ruta Cloud no forma parte de esta prueba.
+> **Rama experimental: `experimental-ha-2026.12`.** Esta variante Local API realiza una lectura `POST /api/v1/hvac` por HTTP en el puerto `3000`, con un intervalo mínimo de 60 segundos. La única escritura permitida es `PUT /api/v1/hvac` para modificar `setpoint` de una sola zona existente, con validación de sus límites de temperatura. Los cambios de modo, encendido/apagado, IAQ, registros de driver y cualquier otro campo de escritura están bloqueados. No consulta IAQ ni metadatos del WebServer. Esta variante sirve exclusivamente para probar comunicación y escritura de consignas; no sustituye a la integración completa `1.9.1`. La ruta Cloud no forma parte de esta prueba.
 
 
 Airzone Control es una integración personalizada **no oficial** para Home Assistant orientada a instalaciones Airzone.
