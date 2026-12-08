@@ -52,7 +52,6 @@ LOCAL_LAB_PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.CLIMATE,
     Platform.SELECT,
-    Platform.SWITCH,
 ]
 
 
