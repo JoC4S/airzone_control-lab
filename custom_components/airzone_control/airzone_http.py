@@ -140,27 +140,39 @@ class AirzoneHttpClient:
         host: str,
         port: int,
         path: str,
-        body: dict[str, Any],
+        body: dict[str, Any] | None = None,
         *,
         timeout: int = 10,
     ) -> Any:
-        """Send one JSON request using the legacy aioairzone HTTP framing."""
+        """Send an allow-listed HTTP request using the legacy aioairzone framing."""
         method = method.upper()
-        if method not in {"POST", "PUT"}:
-            raise ValueError("Only POST and PUT are supported by the lab HTTP client")
+        if method not in {"GET", "POST", "PUT"}:
+            raise ValueError("Only GET, POST and PUT are supported by the lab HTTP client")
         if not path.startswith("/"):
             raise ValueError("Airzone API path must start with '/'")
+        if method == "GET" and body not in (None, {}):
+            raise ValueError("GET requests must not contain a body")
+        if method in {"POST", "PUT"} and body is None:
+            raise ValueError(f"{method} requests require a JSON body")
 
-        body_bytes = json.dumps(body).encode("utf-8")
-        headers = (
-            f"{method} {path} HTTP/1.1\r\n"
-            f"Host: {host}:{int(port)}\r\n"
-            "User-Agent: aioairzone\r\n"
-            "Accept: */*\r\n"
-            "Content-Type: text/json\r\n"
-            f"Content-Length: {len(body_bytes)}\r\n"
-            "\r\n"
-        ).encode("ascii")
+        body_bytes = b"" if method == "GET" else json.dumps(body).encode("utf-8")
+        header_lines = [
+            f"{method} {path} HTTP/1.1",
+            f"Host: {host}:{int(port)}",
+            "User-Agent: aioairzone",
+            "Accept: */*",
+        ]
+        if method in {"POST", "PUT"}:
+            header_lines.append("Content-Type: text/json")
+        header_lines.extend(
+            [
+                f"Content-Length: {len(body_bytes)}",
+                "Connection: close",
+                "",
+                "",
+            ]
+        )
+        headers = ("\r\n".join(header_lines)).encode("ascii")
         request = headers + body_bytes
 
         response = _HttpResponse()
