@@ -16,6 +16,8 @@ from .write_policy import (
     AirzoneWritePolicyError,
     build_zone_setpoint_payload,
     validate_zone_setpoint_request,
+    validate_zone_setpoint_limits,
+    validate_zone_setpoint_response,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -164,16 +166,9 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                 raise HomeAssistantError("The requested Airzone zone is not present in the last HVAC read")
 
             try:
-                min_temp = float(zone.get("minTemp", zone.get("mintemp", 15)))
-                max_temp = float(zone.get("maxTemp", zone.get("maxtemp", 30)))
-            except (TypeError, ValueError) as err:
-                raise HomeAssistantError("The zone temperature limits are not valid") from err
-            requested_temp = float(request_body["setpoint"])
-            if not min_temp <= requested_temp <= max_temp:
-                raise HomeAssistantError(
-                    f"Setpoint {requested_temp:g} is outside the zone limits "
-                    f"{min_temp:g}–{max_temp:g}"
-                )
+                validate_zone_setpoint_limits(zone, float(request_body["setpoint"]))
+            except AirzoneWritePolicyError as err:
+                raise HomeAssistantError(str(err)) from err
         else:
             raise HomeAssistantError("The laboratory profile permits only the HVAC read poll and setpoint PUT")
 
@@ -1046,6 +1041,10 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         """Write only the setpoint of one existing zone."""
         payload = build_zone_setpoint_payload(system_id, zone_id, setpoint)
         result = await self._put_json("/hvac", payload)
+        try:
+            validate_zone_setpoint_response(result, system_id, zone_id)
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
         if request_refresh:
             await self.async_request_refresh()
         return result
