@@ -343,6 +343,7 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
             await self.coordinator.async_set_zone_power(
                 self._system_id, self._zone_id, True
             )
+
     async def async_turn_on(self) -> None:
         z = self._zone()
         if z is None or power_control_hvac_mode_for_zone(z) is None:
