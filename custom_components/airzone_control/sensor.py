@@ -1209,6 +1209,8 @@ def _build_iaq_sensors(coord: AirzoneCoordinator, sid: int, iid: int) -> List[Se
         entities.append(IAQIndexTextSensor(coord, sid, iid))
     if has("iaq_score"):
         entities.append(IAQScoreSensor(coord, sid, iid))
+    if has("iaq_mode_vent"):
+        entities.append(IAQVentilationModeSensor(coord, sid, iid))
 
     if has("aqi_pm_category") or has("aqi_pm_cat"):
         entities.append(IAQPMCategorySensor(coord, sid, iid))
@@ -1354,6 +1356,21 @@ class IAQScoreSensor(_BaseIAQSensor):
         try:
             return int(v)
         except Exception:
+            return None
+
+
+class IAQVentilationModeSensor(_BaseIAQSensor):
+    """Expose the raw AirQ ventilation-mode code until its enum is verified."""
+
+    def __init__(self, coordinator, sid, iid) -> None:
+        super().__init__(coordinator, sid, iid, "iaq_vent_mode", "iaq_vent_mode")
+
+    @property
+    def native_value(self) -> Optional[int]:
+        value = self._iaq().get("iaq_mode_vent")
+        try:
+            return int(value)
+        except (TypeError, ValueError):
             return None
 
 
