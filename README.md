@@ -1,4 +1,4 @@
-[Leer en español](README.es.md)
+> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile reads HVAC data through a single `POST /api/v1/hvac` request over HTTP port `3000`, with a minimum interval of 60 seconds. Its allow-listed one-zone writes cover the setpoint, power state, advertised HVAC mode, fan speed and Sleep timer. Heating and cooling control stages are exposed as separate per-zone selectors only when the Local API reports the corresponding current and available-stage fields. Stage writes send only `systemID`, `zoneID` and one of `heatstage` or `coldstage`; the requested value must be within the stage capability advertised for that zone. The response is checked for the target zone, selected stage and unchanged `on` state. IAQ, driver registration, groups, master thermostat and all other writes remain blocked. IAQ and WebServer metadata are not polled. This branch is for incremental Local API testing and is not a replacement for the full `1.9.1` integration. The Cloud path is outside this test.
 
 # Airzone Control for Home Assistant
 
@@ -69,7 +69,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.10`. Do not select the stable `1.9.1` version.
+**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.11`. Do not select the stable `1.9.1` version.
 
 ### Manual
 
