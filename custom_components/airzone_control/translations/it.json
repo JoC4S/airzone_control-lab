@@ -13,6 +13,22 @@
       }
     },
     "select": {
+      "heat_stage": {
+        "name": "Fase di riscaldamento",
+        "state": {
+          "air": "Aria",
+          "radiant": "Radiante",
+          "combined": "Combinato"
+        }
+      },
+      "cold_stage": {
+        "name": "Fase di raffrescamento",
+        "state": {
+          "air": "Aria",
+          "radiant": "Radiante",
+          "combined": "Combinato"
+        }
+      },
       "mode": {
         "name": "Modalità"
       },
