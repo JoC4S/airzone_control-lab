@@ -1278,7 +1278,13 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         # Airzone documents a successful PUT as returning system parameters,
         # but the response shape does not guarantee a zone data[0] object.
         # Verify the actual applied value with the normal, read-only HVAC poll.
-        await self.async_request_refresh()
+        try:
+            await self.async_request_refresh()
+        except Exception as err:
+            raise HomeAssistantError(
+                "Airzone returned an acknowledgement for the stage write, but the subsequent HVAC readback failed"
+            ) from err
+
         updated_zone = self.get_zone(system_id, zone_id)
         try:
             validate_zone_stage_response(
