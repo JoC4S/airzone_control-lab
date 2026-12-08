@@ -47,11 +47,12 @@ PLATFORMS: list[Platform] = [
     Platform.SWITCH,
     Platform.BUTTON,
 ]
-LOCAL_READ_ONLY_PLATFORMS: list[Platform] = [
+LOCAL_LAB_PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.CLIMATE,
     Platform.SELECT,
+    Platform.SWITCH,
 ]
 
 
@@ -130,7 +131,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_config_entry_first_refresh()
 
     platforms = (
-        LOCAL_READ_ONLY_PLATFORMS
+        LOCAL_LAB_PLATFORMS
         if connection_type == CONNECTION_TYPE_LOCAL
         else PLATFORMS
     )
