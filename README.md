@@ -2,7 +2,7 @@
 
 # Airzone Control for Home Assistant
 
-> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile makes one `POST /api/v1/hvac` read request over HTTP port `3000`, with a minimum interval of 60 seconds. The only permitted writes are `PUT /api/v1/hvac` to change the `setpoint` of one existing zone (with temperature bounds validated) and to set `on` to `0` or `1` for one zone. Mode changes, fan speed, IAQ writes, driver registration and every other write field remain blocked. IAQ and WebServer metadata are not polled. This branch is exclusively for communication, setpoint and one-zone on/off testing; it is not a replacement for the full `1.9.1` integration. The Cloud path is outside this test.
+> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile makes one `POST /api/v1/hvac` read request over HTTP port `3000`, with a minimum interval of 60 seconds. The only permitted writes are `PUT /api/v1/hvac` to change the `setpoint` of one existing zone (with temperature bounds validated) and to set `on` to `0` or `1` for one zone. The HVAC selector exposes only `OFF` and the zone's already configured mode; selecting either writes only `on`, never a mode value. Changes to another mode, fan speed, IAQ, driver registration and every other write field remain blocked. IAQ and WebServer metadata are not polled. This branch is exclusively for communication, setpoint and one-zone on/off testing; it is not a replacement for the full `1.9.1` integration. The Cloud path is outside this test.
 
 
 Airzone Control is an **unofficial** Home Assistant custom integration for Airzone installations.
@@ -69,7 +69,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.4`. Do not select the stable `1.9.1` version.
+**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.5`. Do not select the stable `1.9.1` version.
 
 ### Manual
 
