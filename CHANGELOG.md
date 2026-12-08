@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 1.9.1-lab.11 - Per-zone control stages
+
+### Added
+
+- Separate per-zone heating-stage and cooling-stage selectors.
+- Air, Radiant and Combined options, limited to the stage capabilities advertised by the Local API.
+- One-zone writes using only `heatstage` or `coldstage`, without sending or changing the `on` state.
+- Validation of the target zone, advertised capability, requested stage, WebServer acknowledgement and unchanged power state.
+
+### Limitations
+
+- Selectors are created only when the zone reports both its active-stage and available-stage fields.
+- HVAC operating mode (Heat/Cool) and control stages are independent controls.
+- Real WebServer validation is still required.
+
 ## 1.9.1-lab.10 - Sleep entity naming
 
 ### Fixed
