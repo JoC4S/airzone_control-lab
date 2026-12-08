@@ -44,6 +44,10 @@ build_zone_eco_adapt_payload = MODULE.build_zone_eco_adapt_payload
 validate_zone_eco_adapt_request = MODULE.validate_zone_eco_adapt_request
 validate_zone_eco_adapt_write_response = MODULE.validate_zone_eco_adapt_write_response
 validate_zone_eco_adapt_response = MODULE.validate_zone_eco_adapt_response
+build_zone_ionization_payload = MODULE.build_zone_ionization_payload
+validate_zone_ionization_request = MODULE.validate_zone_ionization_request
+validate_zone_ionization_write_response = MODULE.validate_zone_ionization_write_response
+validate_zone_ionization_response = MODULE.validate_zone_ionization_response
 
 
 class AirzoneWritePolicyTests(unittest.TestCase):
@@ -500,6 +504,73 @@ class AirzoneWritePolicyTests(unittest.TestCase):
                 with self.assertRaises(AirzoneWritePolicyError):
                     validate_zone_eco_adapt_response(
                         zone, system_id, zone_id, eco_adapt, expected_on
+                    )
+
+    def test_ionization_payload_allows_only_documented_modes(self) -> None:
+        for mode in (0, 1, 2):
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    build_zone_ionization_payload(1, 2, mode),
+                    {"systemID": 1, "zoneID": 2, "aq_mode": mode},
+                )
+
+    def test_ionization_payload_rejects_invalid_modes_and_ids(self) -> None:
+        for mode in (True, False, -1, 3, "1", None):
+            with self.subTest(mode=mode):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    build_zone_ionization_payload(1, 2, mode)
+        with self.assertRaises(AirzoneWritePolicyError):
+            build_zone_ionization_payload(0, 2, 1)
+        with self.assertRaises(AirzoneWritePolicyError):
+            build_zone_ionization_payload(1, 0, 1)
+
+    def test_ionization_request_allows_only_exact_one_zone_put(self) -> None:
+        body = {"systemID": 1, "zoneID": 2, "aq_mode": 2}
+        self.assertEqual(
+            validate_zone_ionization_request("PUT", "/hvac", body),
+            body,
+        )
+        for method, path, invalid_body in (
+            ("POST", "/hvac", body),
+            ("PUT", "/iaq", body),
+            ("PUT", "/hvac", {**body, "on": 1}),
+            ("PUT", "/hvac", {**body, "mode": 3}),
+        ):
+            with self.subTest(method=method, path=path, body=invalid_body):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    validate_zone_ionization_request(method, path, invalid_body)
+
+    def test_ionization_acknowledgement_rejects_api_errors(self) -> None:
+        validate_zone_ionization_write_response({"ok": True})
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_ionization_write_response(
+                {"errors": [{"error": "request malformed"}]}
+            )
+
+    def test_ionization_readback_confirms_mode_and_unchanged_power(self) -> None:
+        for on in (0, 1):
+            with self.subTest(on=on):
+                validate_zone_ionization_response(
+                    {
+                        "systemID": 1,
+                        "zoneID": 2,
+                        "on": on,
+                        "aq_mode": 2,
+                    },
+                    1, 2, 2, on,
+                )
+
+    def test_ionization_readback_rejects_wrong_zone_mode_or_power(self) -> None:
+        invalid_cases = (
+            ({"systemID": 1, "zoneID": 3, "on": 1, "aq_mode": 2}, 1, 2, 2, 1),
+            ({"systemID": 1, "zoneID": 2, "on": 1, "aq_mode": 1}, 1, 2, 2, 1),
+            ({"systemID": 1, "zoneID": 2, "on": 0, "aq_mode": 2}, 1, 2, 2, 1),
+        )
+        for zone, system_id, zone_id, mode, expected_on in invalid_cases:
+            with self.subTest(zone=zone):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    validate_zone_ionization_response(
+                        zone, system_id, zone_id, mode, expected_on
                     )
 
 if __name__ == "__main__":

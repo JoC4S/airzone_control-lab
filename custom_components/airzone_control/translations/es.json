@@ -103,6 +103,14 @@
           "a_p": "Eco+",
           "a_pp": "Eco++"
         }
+      },
+      "ionization_mode": {
+        "name": "Modo de ionización",
+        "state": {
+          "off": "Apagada",
+          "on": "Encendida",
+          "auto": "Automática"
+        }
       }
     },
     "sensor": {
@@ -297,6 +305,12 @@
       },
       "units": {
         "name": "Unidad de temperatura"
+      },
+      "aq_thrlow": {
+        "name": "Umbral inferior de ionización"
+      },
+      "aq_thrhigh": {
+        "name": "Umbral superior de ionización"
       }
     },
     "sensor.airzone_system_id": "ID del sistema",

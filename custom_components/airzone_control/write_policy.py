@@ -13,6 +13,7 @@ _SPEED_KEYS = frozenset({"systemID", "zoneID", "on", "speed"})
 _SLEEP_KEYS = frozenset({"systemID", "zoneID", "on", "sleep"})
 _ALLOWED_SLEEP_VALUES = frozenset({0, 30, 60, 90})
 _ECO_ADAPT_VALUES = frozenset({"off", "manual", "a", "a_p", "a_pp"})
+_IONIZATION_MODE_VALUES = frozenset({0, 1, 2})
 
 
 class AirzoneWritePolicyError(ValueError):
@@ -676,4 +677,92 @@ def validate_zone_eco_adapt_response(
     if response_value != expected_value:
         raise AirzoneWritePolicyError(
             f"The HVAC readback confirms eco_adapt={response_value}; expected {expected_value}"
+        )
+
+
+
+def build_zone_ionization_payload(
+    system_id: int,
+    zone_id: int,
+    aq_mode: int,
+) -> dict[str, int]:
+    """Build an exact one-zone ionization mode write without changing zone power."""
+    if isinstance(system_id, bool) or not isinstance(system_id, int) or system_id <= 0:
+        raise AirzoneWritePolicyError("systemID must be a positive integer")
+    if isinstance(zone_id, bool) or not isinstance(zone_id, int) or zone_id <= 0:
+        raise AirzoneWritePolicyError("zoneID must be a positive integer")
+    if isinstance(aq_mode, bool) or not isinstance(aq_mode, int):
+        raise AirzoneWritePolicyError("aq_mode must be an integer")
+    if aq_mode not in _IONIZATION_MODE_VALUES:
+        raise AirzoneWritePolicyError("aq_mode must be 0, 1 or 2")
+    return {"systemID": system_id, "zoneID": zone_id, "aq_mode": aq_mode}
+
+
+def validate_zone_ionization_request(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> dict[str, int]:
+    """Allow only an exact aq_mode PUT for one zone."""
+    if method.upper() != "PUT" or path != "/hvac":
+        raise AirzoneWritePolicyError(
+            "Only PUT /hvac is permitted for laboratory writes"
+        )
+    expected_keys = frozenset({"systemID", "zoneID", "aq_mode"})
+    if not isinstance(body, dict) or frozenset(body) != expected_keys:
+        raise AirzoneWritePolicyError(
+            "Only systemID, zoneID and aq_mode are permitted in an ionization write"
+        )
+    return build_zone_ionization_payload(
+        body["systemID"], body["zoneID"], body["aq_mode"]
+    )
+
+
+def validate_zone_ionization_write_response(response: Any) -> None:
+    """Check the immediate PUT acknowledgement for an explicit Airzone error."""
+    if not isinstance(response, dict):
+        raise AirzoneWritePolicyError(
+            "Airzone returned no JSON object for the ionization mode write"
+        )
+    errors = response.get("errors")
+    if errors:
+        raise AirzoneWritePolicyError(
+            f"Airzone reported an ionization mode write error: {errors}"
+        )
+
+
+def validate_zone_ionization_response(
+    zone_data: Any,
+    system_id: int,
+    zone_id: int,
+    aq_mode: int,
+    expected_on: int,
+) -> None:
+    """Verify ionization mode and unchanged zone power through HVAC readback."""
+    if expected_on not in (0, 1):
+        raise AirzoneWritePolicyError("The previous zone power state is invalid")
+    if not isinstance(zone_data, dict):
+        raise AirzoneWritePolicyError(
+            "The HVAC readback does not contain a zone object"
+        )
+    try:
+        response_system_id = int(zone_data["systemID"])
+        response_zone_id = int(zone_data["zoneID"])
+        response_on = int(zone_data["on"])
+        response_aq_mode = int(zone_data["aq_mode"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise AirzoneWritePolicyError(
+            "The HVAC readback does not identify the zone or confirm ionization mode and power"
+        ) from err
+    if response_system_id != system_id or response_zone_id != zone_id:
+        raise AirzoneWritePolicyError(
+            "The HVAC readback refers to a different zone"
+        )
+    if response_on != expected_on:
+        raise AirzoneWritePolicyError(
+            f"The HVAC readback changed on from {expected_on} to {response_on}"
+        )
+    if response_aq_mode != aq_mode:
+        raise AirzoneWritePolicyError(
+            f"The HVAC readback confirms aq_mode={response_aq_mode}; expected {aq_mode}"
         )

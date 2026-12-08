@@ -714,6 +714,16 @@ def _build_zone_sensors(coord: AirzoneCoordinator, sid: int, zid: int) -> List[S
         entities.append(GenericZoneValueSensor(coord, sid, zid, "Sleep", "sleep", ("sleep",), cast=int))
     if has("aq_quality"):
         entities.append(ZoneAirQualitySensor(coord, sid, zid))
+    if has("aq_thrlow"):
+        entities.append(GenericZoneValueSensor(
+            coord, sid, zid, "Umbral inferior de ionización",
+            "aq_thrlow", ("aq_thrlow",), cast=int
+        ))
+    if has("aq_thrhigh"):
+        entities.append(GenericZoneValueSensor(
+            coord, sid, zid, "Umbral superior de ionización",
+            "aq_thrhigh", ("aq_thrhigh",), cast=int
+        ))
     if has("acs_temp", "tankTemp", "tank_temp"):
         entities.append(GenericZoneValueSensor(coord, sid, zid, "DHW temperature", "acs_temp", ("acs_temp", "tankTemp", "tank_temp"), unit=UnitOfTemperature.CELSIUS, cast=float, device_class="temperature", state_class=SensorStateClass.MEASUREMENT))
     if has("acs_setpoint", "tank_setpoint", "tankSetpoint"):

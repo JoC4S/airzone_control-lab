@@ -2,6 +2,19 @@
 
 # Changelog
 
+## 1.9.1-lab.19 - Ionization parameters
+
+### Added
+
+- Per-zone "Ionization mode" selector when the WebServer HVAC payload reports a recognized `aq_mode` value: 0 Off, 1 On or 2 Auto.
+- Numeric sensors for the lower and upper ionization thresholds when HVAC returns `aq_thrlow` and `aq_thrhigh`.
+- The mode write sends only `systemID`, `zoneID` and `aq_mode` through `PUT /api/v1/hvac`. A subsequent HVAC read verifies the requested value and confirms that zone power remains unchanged.
+
+### Note
+
+- Thresholds are exposed as read-only sensors: the reviewed documentation identifies them as integers but does not specify a safe adjustment range here.
+- The selector is omitted when a zone does not publish `aq_mode` or reports an unsupported code. Air quality `aq_quality` and the `/iaq` sensor data remain separate entities.
+
 ## 1.9.1-lab.18 - Antifreeze retained as read-only status
 
 ### Fixed

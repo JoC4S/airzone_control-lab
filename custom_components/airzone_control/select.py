@@ -30,6 +30,7 @@ VENT_OPTIONS: dict[int, str] = {
     2: "auto",
 }
 ECO_ADAPT_OPTIONS = ("off", "manual", "a", "a_p", "a_pp")
+IONIZATION_MODE_OPTIONS = {0: "off", 1: "on", 2: "auto"}
 
 
 def _migrate_sleep_entity_ids(hass: HomeAssistant, coord: AirzoneCoordinator) -> None:
@@ -143,6 +144,14 @@ async def async_setup_entry(
             and z.get("eco_adapt", "").strip().lower() in ECO_ADAPT_OPTIONS
         ):
             entities.append(ZoneEcoAdaptSelect(coord, sid, zid))
+
+        # Ionization mode is exposed only when the HVAC payload reports a supported value.
+        try:
+            ionization_mode = int(z.get("aq_mode"))
+        except (TypeError, ValueError):
+            ionization_mode = -1
+        if ionization_mode in IONIZATION_MODE_OPTIONS:
+            entities.append(ZoneIonizationModeSelect(coord, sid, zid))
 
         # Heating/cooling stages are independent of the HVAC operating mode.
         # Expose each selector only when the zone reports its active stage and
@@ -690,6 +699,79 @@ class ZoneEcoAdaptSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
             return
         await self.coordinator.async_set_zone_eco_adapt(
             self._sid, self._zid, value
+        )
+
+    def _handle_coordinator_update(self) -> None:
+        self.async_write_ha_state()
+
+
+class ZoneIonizationModeSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
+    """Select the ionization mode for one zone."""
+
+    _attr_should_poll = False
+    _attr_has_entity_name = True
+    _attr_translation_key = "ionization_mode"
+
+    def __init__(
+        self,
+        coordinator: AirzoneCoordinator,
+        system_id: int,
+        zone_id: int,
+    ) -> None:
+        super().__init__(coordinator)
+        self._sid = int(system_id)
+        self._zid = int(zone_id)
+        self._attr_unique_id = coordinator.scoped_unique_id(
+            f"{DOMAIN}_zone_{self._sid}_{self._zid}_ionization_mode"
+        )
+
+    def _zone(self) -> dict:
+        return self.coordinator.get_zone(self._sid, self._zid) or {}
+
+    @property
+    def available(self) -> bool:
+        zone = self._zone()
+        try:
+            mode = int(zone.get("aq_mode"))
+        except (TypeError, ValueError):
+            return False
+        return super().available and bool(zone) and mode in IONIZATION_MODE_OPTIONS
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        zone = self._zone()
+        return DeviceInfo(
+            identifiers={
+                (
+                    DOMAIN,
+                    self.coordinator.scoped_device_identifier(
+                        f"{self._sid}-{self._zid}"
+                    ),
+                )
+            },
+            name=zone.get("name") or f"Zona {self._sid}/{self._zid}",
+            manufacturer="Airzone",
+            model="Local API zone",
+        )
+
+    @property
+    def options(self) -> List[str]:
+        return list(IONIZATION_MODE_OPTIONS.values())
+
+    @property
+    def current_option(self) -> Optional[str]:
+        try:
+            return IONIZATION_MODE_OPTIONS.get(int(self._zone().get("aq_mode")))
+        except (TypeError, ValueError):
+            return None
+
+    async def async_select_option(self, option: str) -> None:
+        value = str(option or "").strip().lower()
+        reverse = {label: code for code, label in IONIZATION_MODE_OPTIONS.items()}
+        if value not in reverse:
+            return
+        await self.coordinator.async_set_zone_ionization_mode(
+            self._sid, self._zid, reverse[value]
         )
 
     def _handle_coordinator_update(self) -> None:

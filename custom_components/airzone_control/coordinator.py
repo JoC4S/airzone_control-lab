@@ -36,6 +36,9 @@ from .write_policy import (
     validate_zone_eco_adapt_request,
     validate_zone_eco_adapt_write_response,
     validate_zone_eco_adapt_response,
+    validate_zone_ionization_request,
+    validate_zone_ionization_write_response,
+    validate_zone_ionization_response,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -1444,6 +1447,79 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(
                 f"Airzone acknowledged Eco-Adapt, but the subsequent HVAC readback did not confirm it: {err}"
+            ) from err
+        return result
+
+    async def async_set_zone_ionization_mode(
+        self,
+        system_id: int,
+        zone_id: int,
+        aq_mode: int,
+    ) -> dict | list | None:
+        """Set one zone's ionization mode and verify it through a fresh HVAC read."""
+        zone = self.get_zone(system_id, zone_id)
+        if zone is None:
+            raise HomeAssistantError(
+                "The requested Airzone zone is not present in the last HVAC read"
+            )
+        if "aq_mode" not in zone:
+            raise HomeAssistantError(
+                "This zone does not expose an ionization mode; no write was sent"
+            )
+        try:
+            current_on = int(zone.get("on"))
+            current_mode = int(zone.get("aq_mode"))
+        except (TypeError, ValueError) as err:
+            raise HomeAssistantError(
+                "The current zone power or ionization mode is unavailable; no write was sent"
+            ) from err
+        if current_on not in (0, 1):
+            raise HomeAssistantError(
+                "The current zone power state is invalid; ionization mode was not sent"
+            )
+        if current_mode not in (0, 1, 2):
+            raise HomeAssistantError(
+                "The current ionization mode is unsupported; no write was sent"
+            )
+
+        try:
+            payload = validate_zone_ionization_request(
+                "PUT",
+                "/hvac",
+                {
+                    "systemID": system_id,
+                    "zoneID": zone_id,
+                    "aq_mode": aq_mode,
+                },
+            )
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
+
+        result = await self._put_json("/hvac", payload)
+        try:
+            validate_zone_ionization_write_response(result)
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
+
+        try:
+            await self.async_request_refresh()
+        except Exception as err:
+            raise HomeAssistantError(
+                "Airzone acknowledged the ionization mode write, but the subsequent HVAC readback failed"
+            ) from err
+
+        updated_zone = self.get_zone(system_id, zone_id)
+        try:
+            validate_zone_ionization_response(
+                updated_zone,
+                system_id,
+                zone_id,
+                payload["aq_mode"],
+                current_on,
+            )
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(
+                f"Airzone acknowledged ionization mode, but the subsequent HVAC readback did not confirm it: {err}"
             ) from err
         return result
 

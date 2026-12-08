@@ -2,6 +2,19 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.19 - Parámetros de ionización
+
+### Añadido
+
+- Selector «Modo de ionización» por zona cuando el HVAC del Webserver devuelve `aq_mode` con un valor reconocido: 0 Apagada, 1 Encendida o 2 Automática.
+- Sensores numéricos de los umbrales inferior y superior de ionización cuando el HVAC devuelve `aq_thrlow` y `aq_thrhigh`.
+- La escritura del modo envía exclusivamente `systemID`, `zoneID` y `aq_mode` mediante `PUT /api/v1/hvac`. Una lectura HVAC posterior verifica el valor solicitado y que no cambie el encendido de la zona.
+
+### Nota
+
+- Los umbrales se exponen solo como sensores de lectura: la documentación consultada define su tipo entero, pero no especifica aquí un rango de ajuste seguro.
+- El selector no se crea si la zona no publica `aq_mode` o devuelve un código no reconocido. La calidad del aire `aq_quality` y los datos de las sondas `/iaq` siguen siendo entidades distintas.
+
 ## 1.9.1-lab.18 - Antihielo solo como estado de lectura
 
 ### Corregido
