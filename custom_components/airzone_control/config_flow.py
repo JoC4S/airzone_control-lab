@@ -787,7 +787,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         host: str,
         port: int,
         prefix: str,
-        *,
     ) -> dict[str, str]:
         """Lee el mapa de zonas con una sola petición HTTP POST."""
         pref = _normalize_prefix(prefix)
@@ -996,8 +995,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                             )
                         else:
                             options[CONF_CLOUD_INCLUDE_DEVICE_IDS] = list(DEFAULT_CLOUD_INCLUDE_DEVICE_IDS)
-                else:
-                    )
                 return self.async_create_entry(title="", data=options)
 
         slot_names: dict[int, str] = {}
@@ -1061,7 +1058,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         default=default_device_ids,
                     )
                 ] = cv.multi_select(cloud_device_options)
-        else:
 
         if zones_map:
             for idx in range(1, MAX_GROUP_SLOTS + 1):
