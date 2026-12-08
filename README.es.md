@@ -70,11 +70,7 @@ Importante: controladoras como Flexa 3 por sí solas pueden no exponer la API RE
 
 ### HACS
 
-1. Abre **HACS -> Integrations**.
-2. Abre el menú de tres puntos y entra en **Custom repositories**.
-3. Añade `https://github.com/tecnoyfoto/airzone_control` como **Integration**.
-4. Instala **Airzone Control**.
-5. Reinicia Home Assistant.
+**Importante:** la rama experimental `experimental-ha-2026.12` no es la rama predeterminada del repositorio. La rama predeterminada sigue siendo `master`; por tanto, añadir el repositorio a HACS ahora no instala esta variante. Para probarla, copia la carpeta `custom_components/airzone_control` desde la rama experimental indicada.
 
 ### Manual
 
@@ -89,6 +85,7 @@ config/
       config_flow.py
       const.py
       coordinator.py
+      airzone_http.py
       coordinator_cloud.py
       climate.py
       sensor.py
@@ -120,14 +117,7 @@ Campos:
 
 Esta rama utiliza únicamente HTTP en el puerto 3000 y el prefijo fijo `/api/v1`. No detecta prefijos alternativos ni utiliza HTTPS.
 
-Los equipos anunciados en la red pueden aparecer automáticamente en Home Assistant mediante Zeroconf. Para conexiones HTTPS, mantén activada la verificación TLS siempre que el certificado del equipo lo permita.
-
-Comprobaciones rápidas:
-
-```text
-http://<IP>:3000/api/v1/webserver
-http://<IP>:3000/api/v1/version
-```
+La detección automática de la red utiliza una única petición de comprobación al endpoint WebServer. El sondeo cíclico de datos usa exclusivamente una petición POST a HVAC.
 
 ### Cloud API
 
