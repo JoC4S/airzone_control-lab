@@ -12,15 +12,19 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import DOMAIN, DEFAULT_HOST, DEFAULT_PORT, DEFAULT_SCAN_INTERVAL
 from .airzone_http import AirzoneHttpClient, AirzoneHttpError
+from .api_modes import allowed_hvac_modes_for_zone, HVAC_TO_API_MODE
 from .write_policy import (
     AirzoneWritePolicyError,
     build_zone_setpoint_payload,
     build_zone_power_payload,
+    build_zone_mode_payload,
     validate_zone_setpoint_request,
     validate_zone_power_request,
+    validate_zone_mode_request,
     validate_zone_setpoint_limits,
     validate_zone_setpoint_response,
     validate_zone_power_response,
+    validate_zone_mode_response,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -164,8 +168,24 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                 elif isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "on"}):
                     request_body = validate_zone_power_request(method, path, body)
                     write_type = "power"
+                elif isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "on", "mode"}):
+                    system_candidate = body.get("systemID")
+                    zone_candidate = body.get("zoneID")
+                    try:
+                        candidate_zone = self.get_zone(int(system_candidate), int(zone_candidate))
+                    except (TypeError, ValueError):
+                        candidate_zone = None
+                    if candidate_zone is None:
+                        raise AirzoneWritePolicyError("The requested Airzone zone is not present in the last HVAC read")
+                    allowed_codes = {
+                        code
+                        for hvac_mode, code in HVAC_TO_API_MODE.items()
+                        if hvac_mode in allowed_hvac_modes_for_zone(candidate_zone)
+                    }
+                    request_body = validate_zone_mode_request(method, path, body, allowed_codes)
+                    write_type = "mode"
                 else:
-                    raise AirzoneWritePolicyError("Only one-zone setpoint or on/off writes are permitted")
+                    raise AirzoneWritePolicyError("Only one-zone setpoint, on/off or advertised mode writes are permitted")
             except AirzoneWritePolicyError as err:
                 raise HomeAssistantError(str(err)) from err
 
@@ -182,7 +202,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     raise HomeAssistantError(str(err)) from err
         else:
             raise HomeAssistantError(
-                "The laboratory profile permits only the HVAC read poll, one-zone setpoint and on/off PUT"
+                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power and mode PUTs"
             )
 
         self._request_number += 1
@@ -1075,6 +1095,37 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         result = await self._put_json("/hvac", payload)
         try:
             validate_zone_power_response(result, system_id, zone_id, on)
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
+        if request_refresh:
+            await self.async_request_refresh()
+        return result
+
+    async def async_set_zone_mode(
+        self,
+        system_id: int,
+        zone_id: int,
+        mode: int,
+        *,
+        request_refresh: bool = True,
+    ) -> dict | list | None:
+        """Change only the advertised operating mode of one zone and turn it on."""
+        zone = self.get_zone(system_id, zone_id)
+        if zone is None:
+            raise HomeAssistantError("The requested Airzone zone is not present in the last HVAC read")
+        allowed_codes = {
+            code
+            for hvac_mode, code in HVAC_TO_API_MODE.items()
+            if hvac_mode in allowed_hvac_modes_for_zone(zone)
+        }
+        payload = validate_zone_mode_request(
+            "PUT", "/hvac",
+            {"systemID": system_id, "zoneID": zone_id, "on": 1, "mode": mode},
+            allowed_codes,
+        )
+        result = await self._put_json("/hvac", payload)
+        try:
+            validate_zone_mode_response(result, system_id, zone_id, mode)
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
