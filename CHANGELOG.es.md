@@ -2,6 +2,20 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.17 - Control de Antihielo por zona
+
+### Añadido
+
+- Interruptor independiente «Protección antihielo» para cada zona que publique el campo `antifreeze`.
+- El interruptor envía exclusivamente `systemID`, `zoneID` y `antifreeze` (0/1) mediante `PUT /api/v1/hvac`.
+- Tras el acuse de recibo, se realiza una nueva lectura HVAC para comprobar el estado solicitado y que el estado de encendido de la zona no haya cambiado.
+- En el perfil local experimental, la plataforma Switch solo publica este control; los demás interruptores de sistema continúan deshabilitados.
+
+### Validación pendiente
+
+- La escritura de `antifreeze` está implementada en un binding comunitario de openHAB, pero no aparece en la tabla de parámetros PUT del manual oficial de Local API consultado. Debe validarse en el Webserver real antes de considerarla confirmada.
+
+
 ## 1.9.1-lab.16 - Lectura local de IAQ y estado CAI
 
 ### Añadido
