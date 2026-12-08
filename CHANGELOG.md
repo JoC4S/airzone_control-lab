@@ -10,6 +10,7 @@
 - Polling is restricted to the IAQ endpoint and positive identifiers; generic GET access and IAQ writes remain disabled.
 - Sensor IDs declared by `num_airqsensors` are queried. If the WebServer does not provide that count, only IAQ sensor ID 1 is probed.
 - IAQ responses may be returned as `data`, `systems`, a list, or a direct record.
+- IAQ entities are also added when a later poll discovers the sensor; reloading the integration is not required.
 - `iaq_mode_vent` is exposed as a numeric code; its values are not translated until the enum is verified.
 
 ### Fixed
