@@ -1,6 +1,6 @@
 {
   "domain": "airzone_control",
-  "name": "Airzone Control Lab (setpoint, power, mode and fan speed)",
+  "name": "Airzone Control Lab (setpoint, power, mode, fan speed and Sleep)",
   "documentation": "https://github.com/JoC4S/airzone_control-lab",
   "issue_tracker": "https://github.com/JoC4S/airzone_control-lab/issues",
   "version": "1.9.1-lab.8",
