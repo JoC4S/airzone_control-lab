@@ -29,6 +29,7 @@ VENT_OPTIONS: dict[int, str] = {
     1: "manual",
     2: "auto",
 }
+ECO_ADAPT_OPTIONS = ("off", "manual", "a", "a_p", "a_pp")
 
 
 def _migrate_sleep_entity_ids(hass: HomeAssistant, coord: AirzoneCoordinator) -> None:
@@ -135,6 +136,13 @@ async def async_setup_entry(
                     labels={0: "off", 30: "30_min", 60: "60_min", 90: "90_min"},
                 )
             )
+
+        # Eco-Adapt is readable per zone and has a dedicated experimental writer.
+        if (
+            isinstance(z.get("eco_adapt"), str)
+            and z.get("eco_adapt", "").strip().lower() in ECO_ADAPT_OPTIONS
+        ):
+            entities.append(ZoneEcoAdaptSelect(coord, sid, zid))
 
         # Heating/cooling stages are independent of the HVAC operating mode.
         # Expose each selector only when the zone reports its active stage and
@@ -612,6 +620,80 @@ class IAQVentModeSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
     def _handle_coordinator_update(self) -> None:
         self.async_write_ha_state()
 
+
+
+class ZoneEcoAdaptSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
+    """Select the Eco-Adapt level for one zone."""
+
+    _attr_should_poll = False
+    _attr_has_entity_name = True
+    _attr_translation_key = "eco_adapt"
+
+    def __init__(
+        self,
+        coordinator: AirzoneCoordinator,
+        system_id: int,
+        zone_id: int,
+    ) -> None:
+        super().__init__(coordinator)
+        self._sid = int(system_id)
+        self._zid = int(zone_id)
+        self._attr_unique_id = coordinator.scoped_unique_id(
+            f"{DOMAIN}_zone_{self._sid}_{self._zid}_eco_adapt"
+        )
+
+    def _zone(self) -> dict:
+        return self.coordinator.get_zone(self._sid, self._zid) or {}
+
+    @property
+    def available(self) -> bool:
+        zone = self._zone()
+        return (
+            super().available
+            and bool(zone)
+            and isinstance(zone.get("eco_adapt"), str)
+            and zone.get("eco_adapt", "").strip().lower() in ECO_ADAPT_OPTIONS
+        )
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        zone = self._zone()
+        return DeviceInfo(
+            identifiers={
+                (
+                    DOMAIN,
+                    self.coordinator.scoped_device_identifier(
+                        f"{self._sid}-{self._zid}"
+                    ),
+                )
+            },
+            name=zone.get("name") or f"Zona {self._sid}/{self._zid}",
+            manufacturer="Airzone",
+            model="Local API zone",
+        )
+
+    @property
+    def options(self) -> List[str]:
+        return list(ECO_ADAPT_OPTIONS)
+
+    @property
+    def current_option(self) -> Optional[str]:
+        value = self._zone().get("eco_adapt")
+        if not isinstance(value, str):
+            return None
+        normalized = value.strip().lower()
+        return normalized if normalized in ECO_ADAPT_OPTIONS else None
+
+    async def async_select_option(self, option: str) -> None:
+        value = str(option or "").strip().lower()
+        if value not in ECO_ADAPT_OPTIONS:
+            return
+        await self.coordinator.async_set_zone_eco_adapt(
+            self._sid, self._zid, value
+        )
+
+    def _handle_coordinator_update(self) -> None:
+        self.async_write_ha_state()
 
 
 class ZoneFieldSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
