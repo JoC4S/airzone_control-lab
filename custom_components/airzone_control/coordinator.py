@@ -334,7 +334,8 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                 )
             except AirzoneHttpError as err:
                 elapsed = time.monotonic() - started
-                _LOGGER.warning(
+                log_failure = _LOGGER.debug if method == "GET" else _LOGGER.warning
+                log_failure(
                     "Airzone lab request #%s %s %s failed after %.3fs: %s",
                     request_number,
                     method,
