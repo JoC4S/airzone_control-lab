@@ -2,7 +2,9 @@
 
 # Airzone Control for Home Assistant
 
-> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile reads HVAC data through a single `POST /api/v1/hvac` request over HTTP port `3000`, with a minimum interval of 60 seconds. It also polls local IAQ sensors through `GET /api/v1/iaq`, restricted to positive `systemid` and `iaqsensorid` parameters; it uses the sensor count reported by `num_airqsensors`, or probes sensor ID 1 when the WebServer does not report that count. This polling is independent of WebServer metadata. Generic GET access and IAQ writes remain disabled. The permitted one-zone HVAC writes cover the setpoint, power state, advertised HVAC mode, fan speed, Sleep timer, heating/cooling stages and Eco-Adapt. The per-zone Eco-Adapt selector and sensor show Off, Manual, Eco, Eco+ and Eco++ wherever the API exposes `eco_adapt`; the write passes an exact-field allow-list, is verified through a fresh HVAC read and does not send the `on` field. Separate heating and cooling stage selectors are exposed only when the zone reports the active stage and available stages. They are named `Heating stage` and `Cooling stage`, with Air, Radiant and Combined options. Stage writes send only `systemID`, `zoneID` and one of the documented lowercase fields `heatstage` or `coldstage`; the value must be within the capability advertised by `heatstages` or `coldstages`. A successful PUT acknowledgement is followed by a fresh HVAC POST read to confirm the stage and unchanged `on` state. The per-zone Sleep value sensor uses the translated label `Sleep timer`. This branch is for incremental Local API testing and is not a replacement for the full `1.9.1` integration. The Cloud path is outside this test; local IAQ reading still requires validation against the real WebServer.
+> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile reads HVAC data through a single `POST /api/v1/hvac` request over HTTP port `3000`, with a minimum interval of 60 seconds. It polls IAQ sensors through `GET /api/v1/iaq`, restricted to positive `systemid` and `iaqsensorid` parameters; generic GET access and IAQ writes remain disabled. Permitted HVAC writes remain one-zone operations and cover the setpoint, power state, advertised HVAC mode, fan speed, Sleep timer, heating/cooling stages, Eco-Adapt and Antifreeze. The new `Antifreeze protection` switch is created only for zones reporting `antifreeze`; it sends only `systemID`, `zoneID` and `antifreeze` (0/1), then verifies the result through a fresh HVAC read and confirms the `on` state did not change. Antifreeze write support is based on a community implementation and requires validation against the real WebServer. Existing controls retain their strict field allow-lists and readback checks. This branch is for incremental Local API testing and is not a replacement for the full `1.9.1` integration; the Cloud path is outside this test.
+
+
 
 
 
@@ -71,7 +73,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.16`. Do not select the stable `1.9.1` version.
+**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.17`. Do not select the stable `1.9.1` version.
 
 ### Manual
 
