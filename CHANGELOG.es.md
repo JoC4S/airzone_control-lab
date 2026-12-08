@@ -2,6 +2,20 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.18 - Antihielo solo como estado de lectura
+
+### Corregido
+
+- Se elimina el interruptor experimental de Antihielo porque el Webserver respondió HTTP 200 al PUT, pero la lectura HVAC posterior confirmó que el campo no había cambiado.
+- Se retira `antifreeze` de la lista de escrituras permitidas. El parámetro no figura entre los campos PUT documentados por la Local API.
+- Se conserva el sensor binario por zona y pasa a llamarse `Estado de protección antihielo`.
+- El perfil Local de laboratorio deja de cargar la plataforma Switch, que solo se había habilitado para el intento de escritura de Antihielo.
+
+### Nota
+
+- El estado Antihielo continúa siendo de solo lectura por la Local API documentada. No se ofrece un control desde Home Assistant hasta disponer de una vía de escritura compatible y verificable.
+
+
 ## 1.9.1-lab.17 - Control de Antihielo por zona
 
 ### Añadido
