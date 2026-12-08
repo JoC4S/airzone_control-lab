@@ -23,6 +23,8 @@ jobs:
           python-version: "3.13"
       - name: Compile integration Python files
         run: python -m compileall -q custom_components/airzone_control
+      - name: Run HTTP transport tests
+        run: python -m unittest discover -s tests -v
       - name: Validate JSON manifests
         run: |
           python - <<'PY'
