@@ -2,6 +2,21 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.14 - Corrección de la ruta de escritura Eco-Adapt
+
+### Corregido
+
+- La capa HTTP central incorpora Eco-Adapt a su lista estricta de escrituras permitidas.
+- El payload admitido contiene exactamente `systemID`, `zoneID` y `eco_adapt`; cualquier campo adicional continúa rechazándose.
+- Se comprueba que la zona existe, publica `eco_adapt` y tiene un estado de encendido válido antes de permitir el PUT.
+- Se mantiene la lectura HVAC posterior para verificar el valor escrito y que el estado `on` no haya cambiado.
+
+### Nota de prueba
+
+- La versión `lab.13` incorporaba el selector y su método específico, pero la capa HTTP central bloqueaba el payload antes de enviarlo. Esta versión corrige esa omisión.
+- La compatibilidad real de la escritura con el WebServer sigue pendiente de validación tras superar el bloqueo local.
+
+
 ## 1.9.1-lab.13 - Selector Eco-Adapt por zona
 
 ### Añadido
