@@ -288,6 +288,12 @@
       },
       "acs_setpoint": {
         "name": "DHW setpoint"
+      },
+      "eco_adapt": {
+        "name": "Eco-Adapt mode"
+      },
+      "units": {
+        "name": "Temperature unit"
       }
     },
     "sensor.airzone_system_id": "System ID",
