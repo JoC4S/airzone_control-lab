@@ -9,6 +9,7 @@ from typing import Any
 _SETPOINT_KEYS = frozenset({"systemID", "zoneID", "setpoint"})
 _POWER_KEYS = frozenset({"systemID", "zoneID", "on"})
 _MODE_KEYS = frozenset({"systemID", "zoneID", "on", "mode"})
+_SPEED_KEYS = frozenset({"systemID", "zoneID", "on", "speed"})
 
 
 class AirzoneWritePolicyError(ValueError):
@@ -167,6 +168,109 @@ def validate_zone_mode_response(
         raise AirzoneWritePolicyError("Airzone response does not confirm the requested mode and power state") from err
     if response_on != 1 or response_mode != mode:
         raise AirzoneWritePolicyError(f"Airzone response confirms on={response_on}, mode={response_mode}; expected on=1, mode={mode}")
+
+def allowed_zone_speeds(zone: dict[str, Any]) -> set[int]:
+    """Mirror the zone speed options derived from Local API fields."""
+    speed_values = zone.get("speed_values")
+    if isinstance(speed_values, list) and speed_values:
+        values: set[int] = set()
+        for item in speed_values:
+            try:
+                values.add(int(item))
+            except (TypeError, ValueError):
+                continue
+        return values
+
+    try:
+        count = int(zone.get("speeds", 0) or 0)
+    except (TypeError, ValueError):
+        count = 0
+    if count > 0:
+        try:
+            current = int(zone.get("speed"))
+        except (TypeError, ValueError):
+            current = None
+        include_auto = current == 0 or "speed_type" in zone
+        start = 0 if include_auto else 1
+        return set(range(start, count + 1))
+
+    if "speed" in zone:
+        try:
+            return {int(zone.get("speed"))}
+        except (TypeError, ValueError):
+            return set()
+    return set()
+
+
+def build_zone_speed_payload(
+    system_id: int,
+    zone_id: int,
+    speed: int,
+    allowed_speeds: set[int] | frozenset[int],
+) -> dict[str, int]:
+    """Build a one-zone speed write restricted to values advertised by Airzone."""
+    if isinstance(system_id, bool) or not isinstance(system_id, int) or system_id <= 0:
+        raise AirzoneWritePolicyError("systemID must be a positive integer")
+    if isinstance(zone_id, bool) or not isinstance(zone_id, int) or zone_id <= 0:
+        raise AirzoneWritePolicyError("zoneID must be a positive integer")
+    if isinstance(speed, bool) or not isinstance(speed, int):
+        raise AirzoneWritePolicyError("speed must be an integer")
+    if speed not in allowed_speeds:
+        raise AirzoneWritePolicyError("The requested speed is not advertised as supported for this zone")
+    return {"systemID": system_id, "zoneID": zone_id, "on": 1, "speed": speed}
+
+
+def validate_zone_speed_request(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+    allowed_speeds: set[int] | frozenset[int],
+) -> dict[str, int]:
+    """Allow only an advertised fan speed for one zone and force on=1."""
+    if method.upper() != "PUT" or path != "/hvac":
+        raise AirzoneWritePolicyError("Only PUT /hvac is permitted for laboratory writes")
+    if not isinstance(body, dict) or frozenset(body) != _SPEED_KEYS:
+        raise AirzoneWritePolicyError("Only systemID, zoneID, on and speed are permitted in a speed write")
+    if isinstance(body["on"], bool):
+        on_value = int(body["on"])
+    elif isinstance(body["on"], int):
+        on_value = body["on"]
+    else:
+        raise AirzoneWritePolicyError("A fan speed write must enable the zone with on=1")
+    if on_value != 1:
+        raise AirzoneWritePolicyError("A fan speed write must enable the zone with on=1")
+    return build_zone_speed_payload(
+        body["systemID"], body["zoneID"], body["speed"], allowed_speeds
+    )
+
+
+def validate_zone_speed_response(
+    response: Any,
+    system_id: int,
+    zone_id: int,
+    speed: int,
+) -> None:
+    """Require Airzone to confirm the target zone, enabled state and requested speed."""
+    if not isinstance(response, dict):
+        raise AirzoneWritePolicyError("Airzone returned no JSON object for the speed write")
+    errors = response.get("errors")
+    if errors:
+        raise AirzoneWritePolicyError(f"Airzone reported a write error: {errors}")
+    data = response.get("data")
+    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+        raise AirzoneWritePolicyError("Airzone response does not contain HVAC data")
+    zone_data = data[0]
+    try:
+        response_system_id = int(zone_data["systemID"])
+        response_zone_id = int(zone_data["zoneID"])
+        response_on = int(zone_data["on"])
+        response_speed = int(zone_data["speed"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise AirzoneWritePolicyError("Airzone response does not confirm the zone, power and speed fields") from err
+    if response_system_id != system_id or response_zone_id != zone_id:
+        raise AirzoneWritePolicyError("Airzone response refers to a different zone")
+    if response_on != 1 or response_speed != speed:
+        raise AirzoneWritePolicyError(f"Airzone response confirms on={response_on}, speed={response_speed}; expected on=1, speed={speed}")
 
 def validate_zone_setpoint_limits(zone: dict[str, Any], setpoint: float) -> None:
     """Apply the same default min/max bounds exposed by the zone climate entity."""
