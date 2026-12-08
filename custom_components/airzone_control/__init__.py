@@ -19,10 +19,8 @@ from .const import (
     CONF_EMAIL,
     CONF_PASSWORD,
     CONF_PORT,
-    CONF_REGISTER_INTEGRATION_DRIVER,
     CONF_SCAN_INTERVAL,
     CONF_USER_ID,
-    CONF_VERIFY_SSL,
     DEFAULT_CLOUD_EXCLUDE_IAQ_NAMES,
     DEFAULT_CLOUD_INCLUDE_BOUND_IAQS,
     DEFAULT_CLOUD_INCLUDE_CATEGORIES,
@@ -31,9 +29,7 @@ from .const import (
     DEFAULT_CLOUD_SCAN_INTERVAL,
     DEFAULT_HOST,
     DEFAULT_PORT,
-    DEFAULT_REGISTER_INTEGRATION_DRIVER,
     DEFAULT_SCAN_INTERVAL,
-    DEFAULT_VERIFY_SSL,
     DOMAIN,
     CLOUD_PROFILE_COMPLEMENT_LOCAL,
     CLOUD_PROFILE_CUSTOM,
@@ -128,11 +124,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             port=port,
             scan_interval=scan,
             api_prefix=api_prefix,
-            verify_ssl=entry.options.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
-            register_integration_driver=entry.options.get(
-                CONF_REGISTER_INTEGRATION_DRIVER,
-                DEFAULT_REGISTER_INTEGRATION_DRIVER,
-            ),
         )
 
     await coordinator.async_config_entry_first_refresh()
