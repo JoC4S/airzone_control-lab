@@ -53,3 +53,52 @@ def validate_zone_setpoint_request(
         body["zoneID"],
         body["setpoint"],
     )
+
+
+def validate_zone_setpoint_limits(zone: dict[str, Any], setpoint: float) -> None:
+    """Apply the same default min/max bounds exposed by the zone climate entity."""
+    try:
+        minimum = float(zone.get("minTemp", zone.get("mintemp", 15)))
+        maximum = float(zone.get("maxTemp", zone.get("maxtemp", 30)))
+        requested = float(setpoint)
+    except (TypeError, ValueError) as err:
+        raise AirzoneWritePolicyError("Zone temperature limits or setpoint are invalid") from err
+
+    if not all(isfinite(value) for value in (minimum, maximum, requested)):
+        raise AirzoneWritePolicyError("Zone temperature limits and setpoint must be finite")
+    if minimum > maximum:
+        raise AirzoneWritePolicyError("Zone minimum temperature exceeds its maximum")
+    if not minimum <= requested <= maximum:
+        raise AirzoneWritePolicyError(
+            f"Setpoint {requested:g} is outside the zone limits {minimum:g}–{maximum:g}"
+        )
+
+
+def validate_zone_setpoint_response(
+    response: Any,
+    system_id: int,
+    zone_id: int,
+) -> None:
+    """Require the API to echo the target zone and setpoint in its HVAC response."""
+    if not isinstance(response, dict):
+        raise AirzoneWritePolicyError("Airzone returned no JSON object for the setpoint write")
+
+    errors = response.get("errors")
+    if errors:
+        raise AirzoneWritePolicyError(f"Airzone reported a write error: {errors}")
+
+    data = response.get("data")
+    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+        raise AirzoneWritePolicyError("Airzone response does not contain HVAC data")
+
+    zone_data = data[0]
+    try:
+        response_system_id = int(zone_data["systemID"])
+        response_zone_id = int(zone_data["zoneID"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise AirzoneWritePolicyError("Airzone response does not identify the updated zone") from err
+
+    if response_system_id != system_id or response_zone_id != zone_id:
+        raise AirzoneWritePolicyError("Airzone response refers to a different zone")
+    if "setpoint" not in zone_data:
+        raise AirzoneWritePolicyError("Airzone response does not confirm the setpoint field")
