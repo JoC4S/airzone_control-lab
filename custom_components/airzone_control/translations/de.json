@@ -13,6 +13,22 @@
       }
     },
     "select": {
+      "heat_stage": {
+        "name": "Heizstufe",
+        "state": {
+          "air": "Luft",
+          "radiant": "Strahlung",
+          "combined": "Kombiniert"
+        }
+      },
+      "cold_stage": {
+        "name": "Kühlstufe",
+        "state": {
+          "air": "Luft",
+          "radiant": "Strahlung",
+          "combined": "Kombiniert"
+        }
+      },
       "mode": {
         "name": "Modus"
       },
