@@ -38,6 +38,7 @@ validate_zone_sleep_response = MODULE.validate_zone_sleep_response
 allowed_zone_stages = MODULE.allowed_zone_stages
 build_zone_stage_payload = MODULE.build_zone_stage_payload
 validate_zone_stage_request = MODULE.validate_zone_stage_request
+validate_zone_stage_write_response = MODULE.validate_zone_stage_write_response
 validate_zone_stage_response = MODULE.validate_zone_stage_response
 
 
@@ -319,15 +320,17 @@ class AirzoneWritePolicyTests(unittest.TestCase):
                     build_zone_setpoint_payload(1, 2, value)
 
 
-    def test_allowed_zone_stages_follow_advertised_capability(self) -> None:
-        self.assertEqual(allowed_zone_stages({"heatStages": 1}, "heatstage"), {1})
-        self.assertEqual(allowed_zone_stages({"heatStages": 2}, "heatstage"), {1, 2})
+    def test_allowed_zone_stages_support_documented_and_legacy_field_casing(self) -> None:
+        self.assertEqual(allowed_zone_stages({"heatstages": 1}, "heatstage"), {1})
+        self.assertEqual(allowed_zone_stages({"heatstages": 2}, "heatstage"), {1, 2})
+        self.assertEqual(allowed_zone_stages({"heatstages": 3}, "heatstage"), {1, 2, 3})
+        self.assertEqual(allowed_zone_stages({"coldstages": 3}, "coldstage"), {1, 2, 3})
         self.assertEqual(allowed_zone_stages({"heatStages": 3}, "heatstage"), {1, 2, 3})
-        self.assertEqual(allowed_zone_stages({"coldStages": 3}, "coldstage"), {1, 2, 3})
+        self.assertEqual(allowed_zone_stages({"coldStages": 2}, "coldstage"), {1, 2})
         self.assertEqual(allowed_zone_stages({}, "heatstage"), set())
-        self.assertEqual(allowed_zone_stages({"heatStages": 4}, "heatstage"), set())
-        self.assertEqual(allowed_zone_stages({"heatStages": True}, "heatstage"), set())
-        self.assertEqual(allowed_zone_stages({"heatStages": 3}, "other"), set())
+        self.assertEqual(allowed_zone_stages({"heatstages": 4}, "heatstage"), set())
+        self.assertEqual(allowed_zone_stages({"heatstages": True}, "heatstage"), set())
+        self.assertEqual(allowed_zone_stages({"heatstages": 3}, "other"), set())
 
     def test_stage_write_builds_exact_single_zone_payload(self) -> None:
         self.assertEqual(
@@ -381,28 +384,50 @@ class AirzoneWritePolicyTests(unittest.TestCase):
         with self.assertRaises(AirzoneWritePolicyError):
             build_zone_stage_payload(1, 2, "heatstage", True, {1, 2, 3})
 
-    def test_stage_write_response_confirms_zone_stage_and_unchanged_power(self) -> None:
+    def test_stage_write_acknowledgement_accepts_system_parameter_response(self) -> None:
+        # The manual specifies HTTP 200 and system parameters, not a fixed
+        # data[0] object containing every field written.
+        validate_zone_stage_write_response(
+            {"data": [{"systemID": 1, "zoneID": 2, "heatstage": 3}]}
+        )
+
+    def test_stage_write_acknowledgement_rejects_api_errors(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_stage_write_response(
+                {"errors": [{"error": "zoneid not available"}]}
+            )
+
+    def test_stage_readback_confirms_documented_lowercase_stage_fields(self) -> None:
         validate_zone_stage_response(
-            {"data": [{"systemID": 1, "zoneID": 2, "on": 0, "heatStage": 3}]},
+            {"systemID": 1, "zoneID": 2, "on": 0, "heatstage": 3},
             1, 2, "heatstage", 3, 0,
         )
         validate_zone_stage_response(
-            {"data": [{"systemID": 1, "zoneID": 2, "on": 1, "coldStage": 2}]},
+            {"systemID": 1, "zoneID": 2, "on": 1, "coldstage": 2},
             1, 2, "coldstage", 2, 1,
         )
 
-    def test_stage_write_response_rejects_mismatched_zone_stage_or_power(self) -> None:
-        invalid_cases = (
-            ({"data": [{"systemID": 1, "zoneID": 3, "on": 1, "heatStage": 3}]}, 1, 2, "heatstage", 3, 1),
-            ({"data": [{"systemID": 1, "zoneID": 2, "on": 1, "heatStage": 2}]}, 1, 2, "heatstage", 3, 1),
-            ({"data": [{"systemID": 1, "zoneID": 2, "on": 1, "heatStage": 3}]}, 1, 2, "heatstage", 3, 0),
-            ({"errors": [{"error": "invalid stage"}]}, 1, 2, "heatstage", 3, 1),
+    def test_stage_readback_supports_legacy_camel_case_fields(self) -> None:
+        validate_zone_stage_response(
+            {"systemID": 1, "zoneID": 2, "on": 1, "heatStage": 3},
+            1, 2, "heatstage", 3, 1,
         )
-        for response, system_id, zone_id, field, stage, expected_on in invalid_cases:
-            with self.subTest(response=response):
+        validate_zone_stage_response(
+            {"systemID": 1, "zoneID": 2, "on": 1, "coldStage": 2},
+            1, 2, "coldstage", 2, 1,
+        )
+
+    def test_stage_readback_rejects_mismatched_zone_stage_or_power(self) -> None:
+        invalid_cases = (
+            ({"systemID": 1, "zoneID": 3, "on": 1, "heatstage": 3}, 1, 2, "heatstage", 3, 1),
+            ({"systemID": 1, "zoneID": 2, "on": 1, "heatstage": 2}, 1, 2, "heatstage", 3, 1),
+            ({"systemID": 1, "zoneID": 2, "on": 1, "heatstage": 3}, 1, 2, "heatstage", 3, 0),
+        )
+        for zone, system_id, zone_id, field, stage, expected_on in invalid_cases:
+            with self.subTest(zone=zone):
                 with self.assertRaises(AirzoneWritePolicyError):
                     validate_zone_stage_response(
-                        response, system_id, zone_id, field, stage, expected_on
+                        zone, system_id, zone_id, field, stage, expected_on
                     )
 
 
