@@ -66,7 +66,7 @@ CLOUD_PROFILE_LABELS: dict[str, str] = {
 }
 
 # Intervalo de sondeo por defecto (segundos). Cambiable en Opciones.
-DEFAULT_SCAN_INTERVAL = 5
+DEFAULT_SCAN_INTERVAL = 60
 DEFAULT_CLOUD_SCAN_INTERVAL = 30
 
 # Códigos numéricos de la Local API -> etiquetas
