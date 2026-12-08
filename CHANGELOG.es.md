@@ -2,6 +2,15 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.10 - Nombre de las entidades Sleep
+
+### Corregido
+
+- El selector Sleep utiliza un nombre de entidad traducible: `Modo Sleep`.
+- Home Assistant combina el nombre de la zona con la función, generando identificadores del tipo `select.nombre_zona_sleep_mode`.
+- Migración automática de los identificadores antiguos generados por la integración, únicamente cuando no han sido personalizados por el usuario y el nuevo identificador está libre.
+- Se conserva el identificador único interno y no se modifica la lógica de escritura Sleep.
+
 ## 1.9.1-lab.9 - Control Sleep por zona
 
 ### Añadido
