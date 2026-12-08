@@ -445,3 +445,122 @@ def validate_zone_power_response(
         raise AirzoneWritePolicyError(
             f"Airzone response confirms on={response_on}, expected on={expected_on}"
         )
+
+_STAGE_WRITE_TO_READ_FIELD = {
+    "heatstage": "heatStage",
+    "coldstage": "coldStage",
+}
+_STAGE_ADVERTISED_FIELDS = {
+    "heatstage": "heatStages",
+    "coldstage": "coldStages",
+}
+
+
+def allowed_zone_stages(zone: dict[str, Any], stage_field: str) -> set[int]:
+    """Return only the ordered stage values advertised for this zone.
+
+    Airzone reports a numeric stage capability (1=Air, 2=Radiant,
+    3=Combined) separately from the active stage. The capability value
+    bounds the selectable values.
+    """
+    advertised_field = _STAGE_ADVERTISED_FIELDS.get(stage_field)
+    if advertised_field is None:
+        return set()
+    raw = zone.get(advertised_field)
+    if isinstance(raw, bool):
+        return set()
+    try:
+        maximum = int(raw)
+    except (TypeError, ValueError):
+        return set()
+    if maximum not in (1, 2, 3):
+        return set()
+    return set(range(1, maximum + 1))
+
+
+def build_zone_stage_payload(
+    system_id: int,
+    zone_id: int,
+    stage_field: str,
+    stage: int,
+    allowed_stages: set[int] | frozenset[int],
+) -> dict[str, int]:
+    """Build a one-zone heating or cooling stage write."""
+    if isinstance(system_id, bool) or not isinstance(system_id, int) or system_id <= 0:
+        raise AirzoneWritePolicyError("systemID must be a positive integer")
+    if isinstance(zone_id, bool) or not isinstance(zone_id, int) or zone_id <= 0:
+        raise AirzoneWritePolicyError("zoneID must be a positive integer")
+    if stage_field not in _STAGE_WRITE_TO_READ_FIELD:
+        raise AirzoneWritePolicyError("Only heatstage or coldstage may be written")
+    if isinstance(stage, bool) or not isinstance(stage, int) or stage not in (1, 2, 3):
+        raise AirzoneWritePolicyError("stage must be 1 (Air), 2 (Radiant) or 3 (Combined)")
+    if stage not in allowed_stages:
+        raise AirzoneWritePolicyError("The requested stage is not advertised as available for this zone")
+    return {"systemID": system_id, "zoneID": zone_id, stage_field: stage}
+
+
+def validate_zone_stage_request(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+    stage_field: str,
+    allowed_stages: set[int] | frozenset[int],
+) -> dict[str, int]:
+    """Allow only an exact one-zone heatstage or coldstage PUT."""
+    if method.upper() != "PUT" or path != "/hvac":
+        raise AirzoneWritePolicyError("Only PUT /hvac is permitted for laboratory stage writes")
+    if stage_field not in _STAGE_WRITE_TO_READ_FIELD:
+        raise AirzoneWritePolicyError("Only heatstage or coldstage may be written")
+    expected_keys = frozenset({"systemID", "zoneID", stage_field})
+    if not isinstance(body, dict) or frozenset(body) != expected_keys:
+        raise AirzoneWritePolicyError(
+            f"Only systemID, zoneID and {stage_field} are permitted in a stage write"
+        )
+    return build_zone_stage_payload(
+        body["systemID"], body["zoneID"], stage_field, body[stage_field], allowed_stages
+    )
+
+
+def validate_zone_stage_response(
+    response: Any,
+    system_id: int,
+    zone_id: int,
+    stage_field: str,
+    stage: int,
+    expected_on: int,
+) -> None:
+    """Require Airzone to confirm the same zone, stage and unchanged power state."""
+    response_field = _STAGE_WRITE_TO_READ_FIELD.get(stage_field)
+    if response_field is None:
+        raise AirzoneWritePolicyError("Unknown stage response field")
+    if expected_on not in (0, 1):
+        raise AirzoneWritePolicyError("The previous zone power state is invalid")
+    if not isinstance(response, dict):
+        raise AirzoneWritePolicyError("Airzone returned no JSON object for the stage write")
+    errors = response.get("errors")
+    if errors:
+        raise AirzoneWritePolicyError(f"Airzone reported a write error: {errors}")
+    data = response.get("data")
+    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+        raise AirzoneWritePolicyError("Airzone response does not contain HVAC data")
+    zone_data = data[0]
+    try:
+        response_system_id = int(zone_data["systemID"])
+        response_zone_id = int(zone_data["zoneID"])
+        response_on = int(zone_data["on"])
+        response_stage = int(zone_data[response_field])
+    except (KeyError, TypeError, ValueError) as err:
+        raise AirzoneWritePolicyError(
+            "Airzone response does not confirm the zone, power and requested stage"
+        ) from err
+    if response_system_id != system_id or response_zone_id != zone_id:
+        raise AirzoneWritePolicyError("Airzone response refers to a different zone")
+    if response_on != expected_on:
+        raise AirzoneWritePolicyError(
+            f"Airzone response changed on from {expected_on} to {response_on}"
+        )
+    if response_stage != stage:
+        raise AirzoneWritePolicyError(
+            f"Airzone response confirms {response_field}={response_stage}; expected {stage}"
+        )
+
