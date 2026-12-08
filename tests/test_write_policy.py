@@ -19,9 +19,12 @@ SPEC.loader.exec_module(MODULE)
 
 AirzoneWritePolicyError = MODULE.AirzoneWritePolicyError
 build_zone_setpoint_payload = MODULE.build_zone_setpoint_payload
+build_zone_power_payload = MODULE.build_zone_power_payload
 validate_zone_setpoint_request = MODULE.validate_zone_setpoint_request
+validate_zone_power_request = MODULE.validate_zone_power_request
 validate_zone_setpoint_limits = MODULE.validate_zone_setpoint_limits
 validate_zone_setpoint_response = MODULE.validate_zone_setpoint_response
+validate_zone_power_response = MODULE.validate_zone_power_response
 
 
 class AirzoneWritePolicyTests(unittest.TestCase):
@@ -59,6 +62,46 @@ class AirzoneWritePolicyTests(unittest.TestCase):
             with self.subTest(system_id=system_id, zone_id=zone_id):
                 with self.assertRaises(AirzoneWritePolicyError):
                     build_zone_setpoint_payload(system_id, zone_id, 22.0)
+
+    def test_accepts_only_one_zone_power_state(self) -> None:
+        self.assertEqual(
+            validate_zone_power_request("PUT", "/hvac", {"systemID": 1, "zoneID": 3, "on": 1}),
+            {"systemID": 1, "zoneID": 3, "on": 1},
+        )
+        self.assertEqual(
+            build_zone_power_payload(1, 3, False),
+            {"systemID": 1, "zoneID": 3, "on": 0},
+        )
+
+    def test_rejects_invalid_power_state_values(self) -> None:
+        for value in (2, -1, 1.0, "1", None):
+            with self.subTest(value=value):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    build_zone_power_payload(1, 3, value)
+
+    def test_rejects_extra_fields_in_power_state_write(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_power_request("PUT", "/hvac", {"systemID": 1, "zoneID": 3, "on": 1, "mode": 3})
+
+    def test_accepts_matching_power_state_acknowledgement(self) -> None:
+        validate_zone_power_response(
+            {"data": [{"systemID": 1, "zoneID": 3, "on": 0}]},
+            1, 3, False,
+        )
+
+    def test_rejects_mismatched_power_state_acknowledgement(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_power_response(
+                {"data": [{"systemID": 1, "zoneID": 3, "on": 1}]},
+                1, 3, False,
+            )
+
+    def test_rejects_power_state_acknowledgement_for_other_zone(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_power_response(
+                {"data": [{"systemID": 1, "zoneID": 4, "on": 0}]},
+                1, 3, False,
+            )
 
     def test_accepts_zone_temperature_bounds_inclusive(self) -> None:
         zone = {"minTemp": 16.0, "maxTemp": 29.0}
