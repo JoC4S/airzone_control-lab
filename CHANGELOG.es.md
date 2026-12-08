@@ -10,6 +10,7 @@
 - El sondeo se limita al endpoint IAQ y a identificadores positivos; no habilita GET genérico ni escrituras IAQ.
 - Se consultan los identificadores de sonda declarados por `num_airqsensors`. Si el Webserver no publica ese recuento, se prueba únicamente el identificador de sonda 1.
 - Se admiten respuestas IAQ en formato `data`, `systems`, lista o registro directo.
+- Las entidades IAQ se incorporan también cuando una lectura posterior descubre la sonda, sin exigir recargar la integración.
 - Se expone `iaq_mode_vent` como código numérico; no se traducen sus valores mientras no se verifique su enumeración.
 
 ### Corregido
