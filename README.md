@@ -2,7 +2,7 @@
 
 # Airzone Control for Home Assistant
 
-> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile in this branch is intentionally read-only. It makes one `POST /api/v1/hvac` request over HTTP port `3000`, with a minimum interval of 60 seconds. IAQ, WebServer metadata and integration-driver registration requests are disabled. Select, switch and button platforms are not loaded, and HVAC/IAQ write methods are blocked. This is not a replacement for the full `1.9.1` integration; it is only for isolating communication issues. The Cloud path is outside this test.
+> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile makes one `POST /api/v1/hvac` read request over HTTP port `3000`, with a minimum interval of 60 seconds. The only permitted write is `PUT /api/v1/hvac` to change the `setpoint` of one existing zone, with the zone temperature bounds validated. Mode changes, on/off actions, IAQ writes, driver registration and every other write field remain blocked. IAQ and WebServer metadata are not polled. This branch is exclusively for communication and setpoint-write testing; it is not a replacement for the full `1.9.1` integration. The Cloud path is outside this test.
 
 
 Airzone Control is an **unofficial** Home Assistant custom integration for Airzone installations.
