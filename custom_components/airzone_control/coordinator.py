@@ -162,12 +162,41 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         body: dict | None = None,
         timeout: int = 10,
     ) -> dict | list | None:
-        """Send the fixed HVAC read poll or a strictly allow-listed one-zone write."""
-        if params:
-            raise HomeAssistantError("The laboratory profile does not permit query parameters")
+        """Allow the fixed HVAC POST, read-only per-sensor IAQ GET, and strict zone writes."""
+        method = method.upper()
+        request_path = f"{self._prefix}{path}"
+        request_body: dict[str, Any] | None = None
 
-        request_body: dict[str, Any]
-        if method == "POST":
+        if method == "GET":
+            if (
+                path != "/iaq"
+                or not isinstance(params, dict)
+                or frozenset(params) != frozenset({"systemid", "iaqsensorid"})
+                or body is not None
+            ):
+                raise HomeAssistantError(
+                    "Only read-only GET /iaq with systemid and iaqsensorid is permitted"
+                )
+            try:
+                system_id = int(params["systemid"])
+                iaq_sensor_id = int(params["iaqsensorid"])
+            except (TypeError, ValueError) as err:
+                raise HomeAssistantError("IAQ query identifiers must be integers") from err
+            if (
+                isinstance(params["systemid"], bool)
+                or isinstance(params["iaqsensorid"], bool)
+                or system_id <= 0
+                or iaq_sensor_id <= 0
+            ):
+                raise HomeAssistantError("IAQ query identifiers must be positive integers")
+            request_path = (
+                f"{request_path}?systemid={system_id}&iaqsensorid={iaq_sensor_id}"
+            )
+        elif params:
+            raise HomeAssistantError(
+                "Query parameters are permitted only for the restricted IAQ read"
+            )
+        elif method == "POST":
             if path != "/hvac" or body != {"systemID": 0, "zoneID": 0}:
                 raise HomeAssistantError("Only the fixed HVAC read poll is permitted")
             request_body = body
@@ -286,7 +315,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     raise HomeAssistantError(str(err)) from err
         else:
             raise HomeAssistantError(
-                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power, mode, fan speed, Sleep, stage and Eco-Adapt PUTs"
+                "The laboratory profile permits only the fixed HVAC POST, restricted read-only IAQ GET, and strictly limited one-zone PUTs"
             )
 
         self._request_number += 1
@@ -299,7 +328,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     method,
                     self._host,
                     self._port,
-                    f"{self._prefix}{path}",
+                    request_path,
                     request_body,
                     timeout=timeout,
                 )
@@ -329,7 +358,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         return payload
 
     async def _get_json(self, path: str, params: dict | None = None) -> dict | list | None:
-        raise HomeAssistantError("GET está deshabilitado en el perfil experimental")
+        return await self._request_json("GET", path, params=params)
 
     async def _post_json(self, path: str, body: dict) -> dict | list | None:
         return await self._request_json("POST", path, body=body)
@@ -473,41 +502,65 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
 
     @staticmethod
     def _extract_iaq_list(payload: Any) -> list[dict]:
+        """Extract IAQ records from list, data-wrapped, systems-wrapped or direct responses."""
         items: list[dict] = []
+        value_keys = (
+            "iaq_index",
+            "iaq_score",
+            "co2_value",
+            "tvoc_value",
+            "pm2_5_value",
+            "pm25_value",
+            "pm10_value",
+            "pressure_value",
+            "air_quality_text",
+            "iaq_quality_text",
+            "iaq_mode_vent",
+        )
 
-        def _norm(x: Any) -> dict | None:
-            if not isinstance(x, dict):
+        def _norm(value: Any) -> dict | None:
+            if not isinstance(value, dict):
                 return None
-            if "airqsensorID" in x and "iaqsensorID" not in x:
-                x["iaqsensorID"] = x.pop("airqsensorID")
-            # normalizar enteros comunes
-            for k in ("systemID", "iaqsensorID", "iaq_mode_vent"):
-                if k in x:
+            item = dict(value)
+            if "airqsensorID" in item and "iaqsensorID" not in item:
+                item["iaqsensorID"] = item.pop("airqsensorID")
+            for key in ("systemID", "iaqsensorID", "iaq_mode_vent"):
+                if key in item:
                     try:
-                        x[k] = int(x[k])
-                    except Exception:
+                        item[key] = int(item[key])
+                    except (TypeError, ValueError):
                         pass
-            return x
+            return item
+
+        def _append(value: Any) -> None:
+            item = _norm(value)
+            if item is not None:
+                items.append(item)
 
         if isinstance(payload, dict):
-            d = payload.get("data")
-            if isinstance(d, list):
-                for x in d:
-                    n = _norm(x);  n and items.append(n)
-            elif isinstance(d, dict):
-                n = _norm(d); n and items.append(n)
-            elif "systems" in payload and isinstance(payload["systems"], list):
-                for s in payload["systems"]:
-                    dl = s.get("data")
-                    if isinstance(dl, list):
-                        for x in dl:
-                            n = _norm(x); n and items.append(n)
-                    elif isinstance(dl, dict):
-                        n = _norm(dl); n and items.append(n)
-
+            data = payload.get("data")
+            if isinstance(data, list):
+                for value in data:
+                    _append(value)
+            elif isinstance(data, dict):
+                _append(data)
+            elif isinstance(payload.get("systems"), list):
+                for system in payload["systems"]:
+                    if not isinstance(system, dict):
+                        continue
+                    data = system.get("data")
+                    if isinstance(data, list):
+                        for value in data:
+                            _append(value)
+                    elif isinstance(data, dict):
+                        _append(data)
+            elif any(key in payload for key in value_keys):
+                # Some Local API responses return the IAQ record directly instead of
+                # wrapping it in a "data" property.
+                _append(payload)
         elif isinstance(payload, list):
-            for x in payload:
-                n = _norm(x); n and items.append(n)
+            for value in payload:
+                _append(value)
 
         return items
 
@@ -893,80 +946,63 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             return None
 
     async def _fetch_iaq_all(self) -> list[dict]:
-        """Lee todos los IAQ (broadcast) con fallback por systemID real."""
-        attempts = [
-            ("GET", 0),
-            ("GET", 127),
-            ("POST", 0),
-            ("POST", 127),
-        ]
-        if self.transport_iaq:
-            preferred = next(
-                (
-                    attempt
-                    for attempt in attempts
-                    if self.transport_iaq == f"{attempt[0]}({attempt[1]})"
-                ),
-                None,
-            )
-            if preferred:
-                attempts.remove(preferred)
-                attempts.insert(0, preferred)
+        """Read IAQ sensors using only the allow-listed local GET endpoint."""
+        combined: dict[tuple[int, int], dict] = {}
+        successful_requests: list[str] = []
 
-        for method, system_id in attempts:
-            if method == "GET":
-                payload = await self._get_json(
-                    "/iaq",
-                    params={"systemid": system_id, "iaqsensorid": 0},
-                )
+        for system_id in self._known_system_ids():
+            system = self.get_system(system_id) or {}
+            count_value = system.get("num_airqsensors")
+            if count_value is None:
+                # The Local API community example uses sensor ID 1. When the
+                # controller does not report a sensor count, probe only that ID.
+                sensor_ids = [1]
             else:
-                payload = await self._post_json(
-                    "/iaq", {"systemID": system_id, "iaqsensorID": 0}
-                )
-            items = self._extract_iaq_list(payload)
-            if items:
-                self.transport_iaq = f"{method}({system_id})"
-                return items
-
-        # 3) Fallback por systemID reales conocidos
-        combined: list[dict] = []
-        seen: set[tuple[int, int]] = set()
-        used_ids: list[int] = []
-        for sid in self._known_system_ids():
-            sys_items = await self._fetch_iaq_system(sid)
-            if not sys_items:
-                continue
-            used_ids.append(sid)
-            for item in sys_items:
                 try:
-                    key = (int(item.get("systemID")), int(item.get("iaqsensorID")))
-                except Exception:
+                    sensor_count = max(0, int(count_value))
+                except (TypeError, ValueError):
+                    sensor_count = 1
+                sensor_ids = list(range(1, sensor_count + 1))
+
+            for iaq_sensor_id in sensor_ids:
+                try:
+                    payload = await self._get_json(
+                        "/iaq",
+                        params={
+                            "systemid": system_id,
+                            "iaqsensorid": iaq_sensor_id,
+                        },
+                    )
+                except Exception as err:
+                    _LOGGER.debug(
+                        "IAQ sensor %s/%s fetch failed: %s",
+                        system_id,
+                        iaq_sensor_id,
+                        type(err).__name__,
+                    )
                     continue
-                if key in seen:
+
+                records = self._extract_iaq_list(payload)
+                if not records:
                     continue
-                seen.add(key)
-                combined.append(item)
+
+                successful_requests.append(f"{system_id}/{iaq_sensor_id}")
+                for record in records:
+                    item = dict(record)
+                    item.setdefault("systemID", system_id)
+                    item.setdefault("iaqsensorID", iaq_sensor_id)
+                    try:
+                        key = (int(item["systemID"]), int(item["iaqsensorID"]))
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    combined[key] = item
 
         if combined:
-            self.transport_iaq = f"SYSTEM({','.join(str(s) for s in used_ids)})"
-            return combined
+            self.transport_iaq = f"GET({','.join(successful_requests)})"
+            return list(combined.values())
 
         self.transport_iaq = "EMPTY"
         return []
-
-    async def _fetch_iaq_system(self, sid: int) -> list[dict]:
-        try:
-            p = await self._get_json("/iaq", params={"systemid": sid, "iaqsensorid": 0})
-            if isinstance(p, (dict, list)):
-                return self._extract_iaq_list(p)
-        except Exception:
-            pass
-        try:
-            p = await self._post_json("/iaq", {"systemID": sid, "iaqsensorID": 0})
-            return self._extract_iaq_list(p)
-        except Exception as e:
-            _LOGGER.debug("IAQ system %s fetch failed: %s", sid, e)
-            return []
 
     async def _fetch_webserver(self) -> dict | None:
         """Fetch webserver metadata, preferring the last successful method."""
@@ -1084,41 +1120,44 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
 
             await self._ensure_integration_driver()
 
-            # 3) IAQ
-            iaq_items = await self._fetch_iaq_all()
-            new_iaqs: dict[tuple[int, int], dict] = {}
-            for item in iaq_items:
-                try:
-                    sid = int(item.get("systemID"))
-                    iid = int(item.get("iaqsensorID"))
-                    new_iaqs[(sid, iid)] = item
-                except Exception:
-                    continue
-
-            if new_iaqs:
-                self.iaqs = new_iaqs
-                self._iaq_empty_reads = 0
-                self.iaq_update_success = True
-            elif self.iaqs:
-                self._iaq_empty_reads += 1
-                if self.iaq_update_success:
-                    _LOGGER.warning(
-                        "IAQ update returned no data; IAQ entities will be unavailable"
-                    )
-                self.iaq_update_success = False
-            else:
-                self.iaqs = {}
-                self.iaq_update_success = True
-
         else:
-            # En esta fase solo se consulta HVAC; IAQ y metadatos quedan fuera.
+            # Webserver metadata, version probing and driver registration remain
+            # outside the read-only laboratory profile.
             self.webserver = None
             self.version = None
-            self.iaqs = {}
             self.iaq_fallback = {}
-            self.iaq_update_success = True
             self.webserver_update_success = False
-            self.transport_iaq = "DISABLED_READ_ONLY"
+
+        # 3) IAQ is independent from Webserver metadata and remains read-only.
+        try:
+            iaq_items = await self._fetch_iaq_all()
+        except Exception as err:
+            _LOGGER.debug("IAQ update failed: %s", type(err).__name__)
+            iaq_items = []
+
+        new_iaqs: dict[tuple[int, int], dict] = {}
+        for item in iaq_items:
+            try:
+                sid = int(item.get("systemID"))
+                iid = int(item.get("iaqsensorID"))
+                new_iaqs[(sid, iid)] = item
+            except (TypeError, ValueError):
+                continue
+
+        if new_iaqs:
+            self.iaqs = new_iaqs
+            self._iaq_empty_reads = 0
+            self.iaq_update_success = True
+        elif self.iaqs:
+            self._iaq_empty_reads += 1
+            if self.iaq_update_success:
+                _LOGGER.warning(
+                    "IAQ update returned no data; IAQ entities will be unavailable"
+                )
+            self.iaq_update_success = False
+        else:
+            self.iaqs = {}
+            self.iaq_update_success = True
 
         # 4) Perfiles de sistema
         system_ids = sorted({sid for (sid, _z) in mapped.keys()})
