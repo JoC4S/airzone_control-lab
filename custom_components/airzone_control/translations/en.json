@@ -160,6 +160,9 @@
       "iaq_score": {
         "name": "IAQ score"
       },
+      "iaq_vent_mode": {
+        "name": "IAQ ventilation mode code"
+      },
       "aqi_pm_category": {
         "name": "AQI-PM (category)"
       },
