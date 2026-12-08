@@ -12,6 +12,7 @@ _MODE_KEYS = frozenset({"systemID", "zoneID", "on", "mode"})
 _SPEED_KEYS = frozenset({"systemID", "zoneID", "on", "speed"})
 _SLEEP_KEYS = frozenset({"systemID", "zoneID", "on", "sleep"})
 _ALLOWED_SLEEP_VALUES = frozenset({0, 30, 60, 90})
+_ECO_ADAPT_VALUES = frozenset({"off", "manual", "a", "a_p", "a_pp"})
 
 
 class AirzoneWritePolicyError(ValueError):
@@ -579,4 +580,100 @@ def validate_zone_stage_response(
     if response_stage != stage:
         raise AirzoneWritePolicyError(
             f"The HVAC readback confirms {stage_field}={response_stage}; expected {stage}"
+        )
+
+
+def build_zone_eco_adapt_payload(
+    system_id: int,
+    zone_id: int,
+    eco_adapt: str,
+) -> dict[str, int | str]:
+    """Build an exact one-zone Eco-Adapt write without touching power or mode."""
+    if isinstance(system_id, bool) or not isinstance(system_id, int) or system_id <= 0:
+        raise AirzoneWritePolicyError("systemID must be a positive integer")
+    if isinstance(zone_id, bool) or not isinstance(zone_id, int) or zone_id <= 0:
+        raise AirzoneWritePolicyError("zoneID must be a positive integer")
+    if not isinstance(eco_adapt, str):
+        raise AirzoneWritePolicyError("eco_adapt must be a supported string value")
+    value = eco_adapt.strip().lower()
+    if value not in _ECO_ADAPT_VALUES:
+        raise AirzoneWritePolicyError(
+            "eco_adapt must be off, manual, a, a_p or a_pp"
+        )
+    return {"systemID": system_id, "zoneID": zone_id, "eco_adapt": value}
+
+
+def validate_zone_eco_adapt_request(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> dict[str, int | str]:
+    """Allow only an exact Eco-Adapt PUT for one zone."""
+    if method.upper() != "PUT" or path != "/hvac":
+        raise AirzoneWritePolicyError(
+            "Only PUT /hvac is permitted for laboratory writes"
+        )
+    expected_keys = frozenset({"systemID", "zoneID", "eco_adapt"})
+    if not isinstance(body, dict) or frozenset(body) != expected_keys:
+        raise AirzoneWritePolicyError(
+            "Only systemID, zoneID and eco_adapt are permitted in an Eco-Adapt write"
+        )
+    return build_zone_eco_adapt_payload(
+        body["systemID"], body["zoneID"], body["eco_adapt"]
+    )
+
+
+def validate_zone_eco_adapt_write_response(response: Any) -> None:
+    """Check the immediate PUT acknowledgement for an explicit Airzone error."""
+    if not isinstance(response, dict):
+        raise AirzoneWritePolicyError(
+            "Airzone returned no JSON object for the Eco-Adapt write"
+        )
+    errors = response.get("errors")
+    if errors:
+        raise AirzoneWritePolicyError(
+            f"Airzone reported an Eco-Adapt write error: {errors}"
+        )
+
+
+def validate_zone_eco_adapt_response(
+    zone_data: Any,
+    system_id: int,
+    zone_id: int,
+    eco_adapt: str,
+    expected_on: int,
+) -> None:
+    """Verify Eco-Adapt and unchanged power through a fresh HVAC readback."""
+    if expected_on not in (0, 1):
+        raise AirzoneWritePolicyError("The previous zone power state is invalid")
+    if not isinstance(zone_data, dict):
+        raise AirzoneWritePolicyError(
+            "The HVAC readback does not contain a zone object"
+        )
+    try:
+        response_system_id = int(zone_data["systemID"])
+        response_zone_id = int(zone_data["zoneID"])
+        response_on = int(zone_data["on"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise AirzoneWritePolicyError(
+            "The HVAC readback does not identify the zone or confirm its power state"
+        ) from err
+    response_eco_adapt = zone_data.get("eco_adapt")
+    if response_system_id != system_id or response_zone_id != zone_id:
+        raise AirzoneWritePolicyError(
+            "The HVAC readback refers to a different zone"
+        )
+    if response_on != expected_on:
+        raise AirzoneWritePolicyError(
+            f"The HVAC readback changed on from {expected_on} to {response_on}"
+        )
+    if not isinstance(response_eco_adapt, str):
+        raise AirzoneWritePolicyError(
+            "The HVAC readback does not contain the eco_adapt value"
+        )
+    response_value = response_eco_adapt.strip().lower()
+    expected_value = eco_adapt.strip().lower()
+    if response_value != expected_value:
+        raise AirzoneWritePolicyError(
+            f"The HVAC readback confirms eco_adapt={response_value}; expected {expected_value}"
         )
