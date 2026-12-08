@@ -35,6 +35,10 @@ validate_zone_speed_response = MODULE.validate_zone_speed_response
 build_zone_sleep_payload = MODULE.build_zone_sleep_payload
 validate_zone_sleep_request = MODULE.validate_zone_sleep_request
 validate_zone_sleep_response = MODULE.validate_zone_sleep_response
+allowed_zone_stages = MODULE.allowed_zone_stages
+build_zone_stage_payload = MODULE.build_zone_stage_payload
+validate_zone_stage_request = MODULE.validate_zone_stage_request
+validate_zone_stage_response = MODULE.validate_zone_stage_response
 
 
 class AirzoneWritePolicyTests(unittest.TestCase):
@@ -313,6 +317,93 @@ class AirzoneWritePolicyTests(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(AirzoneWritePolicyError):
                     build_zone_setpoint_payload(1, 2, value)
+
+
+    def test_allowed_zone_stages_follow_advertised_capability(self) -> None:
+        self.assertEqual(allowed_zone_stages({"heatStages": 1}, "heatstage"), {1})
+        self.assertEqual(allowed_zone_stages({"heatStages": 2}, "heatstage"), {1, 2})
+        self.assertEqual(allowed_zone_stages({"heatStages": 3}, "heatstage"), {1, 2, 3})
+        self.assertEqual(allowed_zone_stages({"coldStages": 3}, "coldstage"), {1, 2, 3})
+        self.assertEqual(allowed_zone_stages({}, "heatstage"), set())
+        self.assertEqual(allowed_zone_stages({"heatStages": 4}, "heatstage"), set())
+        self.assertEqual(allowed_zone_stages({"heatStages": True}, "heatstage"), set())
+        self.assertEqual(allowed_zone_stages({"heatStages": 3}, "other"), set())
+
+    def test_stage_write_builds_exact_single_zone_payload(self) -> None:
+        self.assertEqual(
+            build_zone_stage_payload(1, 2, "heatstage", 3, {1, 2, 3}),
+            {"systemID": 1, "zoneID": 2, "heatstage": 3},
+        )
+        self.assertEqual(
+            build_zone_stage_payload(1, 2, "coldstage", 2, {1, 2}),
+            {"systemID": 1, "zoneID": 2, "coldstage": 2},
+        )
+
+    def test_stage_write_accepts_only_advertised_heat_or_cold_stage(self) -> None:
+        self.assertEqual(
+            validate_zone_stage_request(
+                "PUT", "/hvac",
+                {"systemID": 1, "zoneID": 2, "heatstage": 3},
+                "heatstage", {1, 2, 3},
+            ),
+            {"systemID": 1, "zoneID": 2, "heatstage": 3},
+        )
+        self.assertEqual(
+            validate_zone_stage_request(
+                "PUT", "/hvac",
+                {"systemID": 1, "zoneID": 2, "coldstage": 2},
+                "coldstage", {1, 2},
+            ),
+            {"systemID": 1, "zoneID": 2, "coldstage": 2},
+        )
+
+    def test_stage_write_rejects_unadvertised_or_extra_fields(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_stage_request(
+                "PUT", "/hvac",
+                {"systemID": 1, "zoneID": 2, "heatstage": 3},
+                "heatstage", {1, 2},
+            )
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_stage_request(
+                "PUT", "/hvac",
+                {"systemID": 1, "zoneID": 2, "heatstage": 3, "on": 1},
+                "heatstage", {1, 2, 3},
+            )
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_stage_request(
+                "POST", "/hvac",
+                {"systemID": 1, "zoneID": 2, "heatstage": 3},
+                "heatstage", {1, 2, 3},
+            )
+        with self.assertRaises(AirzoneWritePolicyError):
+            build_zone_stage_payload(1, 2, "mode", 3, {1, 2, 3})
+        with self.assertRaises(AirzoneWritePolicyError):
+            build_zone_stage_payload(1, 2, "heatstage", True, {1, 2, 3})
+
+    def test_stage_write_response_confirms_zone_stage_and_unchanged_power(self) -> None:
+        validate_zone_stage_response(
+            {"data": [{"systemID": 1, "zoneID": 2, "on": 0, "heatStage": 3}]},
+            1, 2, "heatstage", 3, 0,
+        )
+        validate_zone_stage_response(
+            {"data": [{"systemID": 1, "zoneID": 2, "on": 1, "coldStage": 2}]},
+            1, 2, "coldstage", 2, 1,
+        )
+
+    def test_stage_write_response_rejects_mismatched_zone_stage_or_power(self) -> None:
+        invalid_cases = (
+            ({"data": [{"systemID": 1, "zoneID": 3, "on": 1, "heatStage": 3}]}, 1, 2, "heatstage", 3, 1),
+            ({"data": [{"systemID": 1, "zoneID": 2, "on": 1, "heatStage": 2}]}, 1, 2, "heatstage", 3, 1),
+            ({"data": [{"systemID": 1, "zoneID": 2, "on": 1, "heatStage": 3}]}, 1, 2, "heatstage", 3, 0),
+            ({"errors": [{"error": "invalid stage"}]}, 1, 2, "heatstage", 3, 1),
+        )
+        for response, system_id, zone_id, field, stage, expected_on in invalid_cases:
+            with self.subTest(response=response):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    validate_zone_stage_response(
+                        response, system_id, zone_id, field, stage, expected_on
+                    )
 
 
 if __name__ == "__main__":
