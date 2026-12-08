@@ -20,6 +20,8 @@ SPEC.loader.exec_module(MODULE)
 AirzoneWritePolicyError = MODULE.AirzoneWritePolicyError
 build_zone_setpoint_payload = MODULE.build_zone_setpoint_payload
 validate_zone_setpoint_request = MODULE.validate_zone_setpoint_request
+validate_zone_setpoint_limits = MODULE.validate_zone_setpoint_limits
+validate_zone_setpoint_response = MODULE.validate_zone_setpoint_response
 
 
 class AirzoneWritePolicyTests(unittest.TestCase):
@@ -57,6 +59,54 @@ class AirzoneWritePolicyTests(unittest.TestCase):
             with self.subTest(system_id=system_id, zone_id=zone_id):
                 with self.assertRaises(AirzoneWritePolicyError):
                     build_zone_setpoint_payload(system_id, zone_id, 22.0)
+
+    def test_accepts_zone_temperature_bounds_inclusive(self) -> None:
+        zone = {"minTemp": 16.0, "maxTemp": 29.0}
+        validate_zone_setpoint_limits(zone, 16.0)
+        validate_zone_setpoint_limits(zone, 29.0)
+
+    def test_rejects_setpoint_outside_zone_temperature_bounds(self) -> None:
+        zone = {"minTemp": 16.0, "maxTemp": 29.0}
+        for value in (15.5, 29.5):
+            with self.subTest(value=value):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    validate_zone_setpoint_limits(zone, value)
+
+    def test_uses_entity_default_temperature_bounds(self) -> None:
+        validate_zone_setpoint_limits({}, 22.0)
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_setpoint_limits({}, 31.0)
+
+    def test_accepts_matching_hvac_write_acknowledgement(self) -> None:
+        validate_zone_setpoint_response(
+            {"data": [{"systemID": 1, "zoneID": 3, "setpoint": 22.5}]},
+            1,
+            3,
+        )
+
+    def test_rejects_write_error_response(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_setpoint_response(
+                {"errors": [{"error": "invalid setpoint"}]},
+                1,
+                3,
+            )
+
+    def test_rejects_response_for_different_zone(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_setpoint_response(
+                {"data": [{"systemID": 1, "zoneID": 4, "setpoint": 22.5}]},
+                1,
+                3,
+            )
+
+    def test_rejects_response_without_setpoint_confirmation(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_setpoint_response(
+                {"data": [{"systemID": 1, "zoneID": 3}]},
+                1,
+                3,
+            )
 
     def test_rejects_non_finite_setpoints(self) -> None:
         for value in (float("nan"), float("inf"), float("-inf")):
