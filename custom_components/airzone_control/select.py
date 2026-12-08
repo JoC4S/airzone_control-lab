@@ -13,7 +13,7 @@ from homeassistant.util import slugify
 
 from .const import DOMAIN
 from .coordinator import AirzoneCoordinator
-from .write_policy import allowed_zone_speeds
+from .write_policy import allowed_zone_speeds, allowed_zone_stages
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -133,6 +133,39 @@ async def async_setup_entry(
                     field="sleep",
                     default_values=[0, 30, 60, 90],
                     labels={0: "off", 30: "30_min", 60: "60_min", 90: "90_min"},
+                )
+            )
+
+        # Heating/cooling stages are independent of the HVAC operating mode.
+        # Expose each selector only when the zone reports its active stage and
+        # advertises more than one available stage.
+        heat_stage_values = sorted(allowed_zone_stages(z, "heatstage"))
+        if "heatStage" in z and len(heat_stage_values) > 1:
+            entities.append(
+                ZoneFieldSelect(
+                    coord, sid, zid,
+                    name="Etapa de calor",
+                    unique_suffix="heat_stage",
+                    field="heatStage",
+                    default_values=heat_stage_values,
+                    labels={1: "air", 2: "radiant", 3: "combined"},
+                    write_field="heatstage",
+                    include_current=False,
+                )
+            )
+
+        cold_stage_values = sorted(allowed_zone_stages(z, "coldstage"))
+        if "coldStage" in z and len(cold_stage_values) > 1:
+            entities.append(
+                ZoneFieldSelect(
+                    coord, sid, zid,
+                    name="Etapa de frío",
+                    unique_suffix="cold_stage",
+                    field="coldStage",
+                    default_values=cold_stage_values,
+                    labels={1: "air", 2: "radiant", 3: "combined"},
+                    write_field="coldstage",
+                    include_current=False,
                 )
             )
 
@@ -597,11 +630,15 @@ class ZoneFieldSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
         values_key: str | None = None,
         default_values: list[int] | None = None,
         labels: dict[int, str] | None = None,
+        write_field: str | None = None,
+        include_current: bool = True,
     ) -> None:
         super().__init__(coordinator)
         self._sid = int(system_id)
         self._zid = int(zone_id)
         self._field = field
+        self._write_field = write_field or field
+        self._include_current = include_current
         self._values_key = values_key
         self._default_values = list(default_values or [])
         self._labels = dict(labels or {})
@@ -645,6 +682,7 @@ class ZoneFieldSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
             current_value is not None
             and current_value not in values
             and self._field != "sleep"
+            and self._include_current
         ):
             values.append(current_value)
 
@@ -692,7 +730,17 @@ class ZoneFieldSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
         if self._field == "sleep":
             await self.coordinator.async_set_zone_sleep(self._sid, self._zid, sleep=int(value))
             return
-        await self.coordinator.async_set_zone_params(self._sid, self._zid, **{self._field: int(value)})
+        if self._write_field in ("heatstage", "coldstage"):
+            await self.coordinator.async_set_zone_stage(
+                self._sid,
+                self._zid,
+                stage_field=self._write_field,
+                stage=int(value),
+            )
+            return
+        await self.coordinator.async_set_zone_params(
+            self._sid, self._zid, **{self._write_field: int(value)}
+        )
 
     def _handle_coordinator_update(self) -> None:
         self.async_write_ha_state()
