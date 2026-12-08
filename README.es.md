@@ -1,4 +1,4 @@
-[Read this in English](README.md)
+> **Rama experimental: `experimental-ha-2026.12`.** El perfil Local API lee los datos HVAC mediante una única petición `POST /api/v1/hvac` por HTTP en el puerto `3000`, con un intervalo mínimo de 60 segundos. Las escrituras permitidas, siempre sobre una sola zona, cubren consigna, encendido/apagado, modo HVAC anunciado por la API, velocidad del ventilador y temporizador Sleep. Se añaden selectores independientes de etapa de calor y etapa de frío por zona, únicamente cuando la Local API publica los campos de etapa activa y etapas disponibles. Cada escritura envía exclusivamente `systemID`, `zoneID` y uno de los campos `heatstage` o `coldstage`; el valor debe estar dentro de las etapas anunciadas para esa zona. La respuesta se valida para confirmar la zona, la etapa elegida y que el estado `on` no haya cambiado. IAQ, registro del driver, grupos, termostato maestro y cualquier otra escritura siguen bloqueados. No se consultan IAQ ni metadatos del WebServer. Esta rama sirve para pruebas incrementales de la Local API y no sustituye a la integración completa `1.9.1`. La ruta Cloud queda fuera de esta prueba.
 
 # Airzone Control para Home Assistant
 
@@ -70,7 +70,7 @@ Importante: controladoras como Flexa 3 por sí solas pueden no exponer la API RE
 
 ### HACS
 
-**Importante:** la rama experimental `experimental-ha-2026.12` no es la rama predeterminada; `master` permanece intacta. Para instalar la variante de laboratorio desde HACS, añade `JoC4S/airzone_control-lab` como repositorio personalizado, habilita las versiones preliminares y selecciona la release `1.9.1-lab.10`. No selecciones la versión estable `1.9.1`.
+**Importante:** la rama experimental `experimental-ha-2026.12` no es la rama predeterminada; `master` permanece intacta. Para instalar la variante de laboratorio desde HACS, añade `JoC4S/airzone_control-lab` como repositorio personalizado, habilita las versiones preliminares y selecciona la release `1.9.1-lab.11`. No selecciones la versión estable `1.9.1`.
 
 ### Manual
 
