@@ -1,9 +1,9 @@
 {
   "domain": "airzone_control",
-  "name": "Airzone Control Lab (setpoint, power, mode, fan speed and Sleep)",
+  "name": "Airzone Control Lab (setpoint, power, mode, fan speed and Sleep mode)",
   "documentation": "https://github.com/JoC4S/airzone_control-lab",
   "issue_tracker": "https://github.com/JoC4S/airzone_control-lab/issues",
-  "version": "1.9.1-lab.9",
+  "version": "1.9.1-lab.10",
   "requirements": [],
   "codeowners": [
     "@tecnoyfoto"
