@@ -1,0 +1,40 @@
+name: Lab validation
+
+on:
+  push:
+    branches:
+      - experimental-ha-2026.12
+  pull_request:
+    branches:
+      - experimental-ha-2026.12
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile integration Python files
+        run: python -m compileall -q custom_components/airzone_control
+      - name: Validate JSON manifests
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          paths = [
+              Path("custom_components/airzone_control/manifest.json"),
+              Path("hacs.json"),
+          ]
+          for path in paths:
+              with path.open(encoding="utf-8") as file:
+                  json.load(file)
+              print(f"Valid JSON: {path}")
+          PY
