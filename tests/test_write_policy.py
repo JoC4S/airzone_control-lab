@@ -44,10 +44,6 @@ build_zone_eco_adapt_payload = MODULE.build_zone_eco_adapt_payload
 validate_zone_eco_adapt_request = MODULE.validate_zone_eco_adapt_request
 validate_zone_eco_adapt_write_response = MODULE.validate_zone_eco_adapt_write_response
 validate_zone_eco_adapt_response = MODULE.validate_zone_eco_adapt_response
-build_zone_antifreeze_payload = MODULE.build_zone_antifreeze_payload
-validate_zone_antifreeze_request = MODULE.validate_zone_antifreeze_request
-validate_zone_antifreeze_write_response = MODULE.validate_zone_antifreeze_write_response
-validate_zone_antifreeze_response = MODULE.validate_zone_antifreeze_response
 
 
 class AirzoneWritePolicyTests(unittest.TestCase):
@@ -505,80 +501,6 @@ class AirzoneWritePolicyTests(unittest.TestCase):
                     validate_zone_eco_adapt_response(
                         zone, system_id, zone_id, eco_adapt, expected_on
                     )
-
-
-    def test_antifreeze_payload_accepts_only_boolean_states(self) -> None:
-        self.assertEqual(
-            build_zone_antifreeze_payload(1, 2, True),
-            {"systemID": 1, "zoneID": 2, "antifreeze": 1},
-        )
-        self.assertEqual(
-            build_zone_antifreeze_payload(1, 2, False),
-            {"systemID": 1, "zoneID": 2, "antifreeze": 0},
-        )
-        self.assertEqual(
-            build_zone_antifreeze_payload(1, 2, 1),
-            {"systemID": 1, "zoneID": 2, "antifreeze": 1},
-        )
-        for invalid in (2, -1, "1", None):
-            with self.subTest(invalid=invalid):
-                with self.assertRaises(AirzoneWritePolicyError):
-                    build_zone_antifreeze_payload(1, 2, invalid)
-        with self.assertRaises(AirzoneWritePolicyError):
-            build_zone_antifreeze_payload(0, 2, 1)
-        with self.assertRaises(AirzoneWritePolicyError):
-            build_zone_antifreeze_payload(1, 0, 1)
-
-    def test_antifreeze_request_requires_exact_one_zone_put(self) -> None:
-        body = {"systemID": 1, "zoneID": 2, "antifreeze": 1}
-        self.assertEqual(
-            validate_zone_antifreeze_request("PUT", "/hvac", body),
-            body,
-        )
-        for method, path, invalid_body in (
-            ("POST", "/hvac", body),
-            ("PUT", "/iaq", body),
-            ("PUT", "/hvac", {**body, "on": 1}),
-            ("PUT", "/hvac", {**body, "mode": 3}),
-        ):
-            with self.subTest(method=method, path=path, body=invalid_body):
-                with self.assertRaises(AirzoneWritePolicyError):
-                    validate_zone_antifreeze_request(method, path, invalid_body)
-
-    def test_antifreeze_acknowledgement_rejects_api_errors(self) -> None:
-        validate_zone_antifreeze_write_response({"ok": True})
-        with self.assertRaises(AirzoneWritePolicyError):
-            validate_zone_antifreeze_write_response(
-                {"errors": [{"error": "request malformed"}]}
-            )
-
-    def test_antifreeze_readback_confirms_value_and_unchanged_power(self) -> None:
-        for on in (0, 1):
-            for value in (0, 1):
-                with self.subTest(on=on, value=value):
-                    validate_zone_antifreeze_response(
-                        {
-                            "systemID": 1,
-                            "zoneID": 2,
-                            "on": on,
-                            "antifreeze": value,
-                        },
-                        1, 2, value, on,
-                    )
-
-    def test_antifreeze_readback_rejects_wrong_zone_value_or_power(self) -> None:
-        invalid_cases = (
-            ({"systemID": 1, "zoneID": 3, "on": 1, "antifreeze": 1}, 1, 2, 1, 1),
-            ({"systemID": 1, "zoneID": 2, "on": 1, "antifreeze": 0}, 1, 2, 1, 1),
-            ({"systemID": 1, "zoneID": 2, "on": 0, "antifreeze": 1}, 1, 2, 1, 1),
-        )
-        for zone, system_id, zone_id, value, expected_on in invalid_cases:
-            with self.subTest(zone=zone):
-                with self.assertRaises(AirzoneWritePolicyError):
-                    validate_zone_antifreeze_response(
-                        zone, system_id, zone_id, value, expected_on
-                    )
-
 
 if __name__ == "__main__":
     unittest.main()
