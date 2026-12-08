@@ -2,6 +2,23 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.13 - Selector Eco-Adapt por zona
+
+### Añadido
+
+- Selector independiente de Eco-Adapt por zona cuando la Local API expone el campo `eco_adapt`.
+- Opciones disponibles: Apagado, Manual, Eco, Eco+ y Eco++.
+- Escritura mediante `PUT /api/v1/hvac` con los campos exactos `systemID`, `zoneID` y `eco_adapt`.
+- La operación no envía el campo `on` ni modifica el modo HVAC o la etapa de control.
+- Tras el acuse de recibo del PUT, una nueva lectura HVAC comprueba el valor aplicado y que el estado de encendido no haya cambiado.
+- Los valores de escritura se limitan a `off`, `manual`, `a`, `a_p` y `a_pp`.
+
+### Validación pendiente
+
+- La escritura Eco-Adapt se basa en pruebas comunitarias de la Local API y debe verificarse en el WebServer real de cada instalación compatible.
+- No se repite automáticamente una escritura si la lectura posterior no confirma el valor solicitado.
+
+
 ## 1.9.1-lab.12 - Confirmación de etapas y nombres de entidades
 
 ### Corregido
