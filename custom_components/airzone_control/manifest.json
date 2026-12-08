@@ -1,9 +1,9 @@
 {
   "domain": "airzone_control",
-  "name": "Airzone Control Lab (setpoint and zone power)",
+  "name": "Airzone Control Lab (setpoint, power and zone mode)",
   "documentation": "https://github.com/JoC4S/airzone_control-lab",
   "issue_tracker": "https://github.com/JoC4S/airzone_control-lab/issues",
-  "version": "1.9.1-lab.5",
+  "version": "1.9.1-lab.6",
   "requirements": [],
   "codeowners": [
     "@tecnoyfoto"
