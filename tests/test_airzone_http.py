@@ -31,6 +31,7 @@ class AirzoneHttpClientTests(unittest.IsolatedAsyncioTestCase):
         response_payload: object | None = None,
         method: str = "POST",
         request_body: dict[str, object] | None = None,
+        request_path: str = "/api/v1/hvac",
     ) -> tuple[object, dict[str, object]]:
         observed: dict[str, object] = {}
 
@@ -49,10 +50,14 @@ class AirzoneHttpClientTests(unittest.IsolatedAsyncioTestCase):
                     headers[key.strip().lower()] = value.strip()
 
                 content_length = int(headers.get("content-length", "0"))
-                request_body = await reader.readexactly(content_length)
+                request_bytes = await reader.readexactly(content_length)
                 observed["request_line"] = request_line
                 observed["headers"] = headers
-                observed["body"] = json.loads(request_body.decode("utf-8"))
+                observed["body"] = (
+                    json.loads(request_bytes.decode("utf-8"))
+                    if request_bytes
+                    else None
+                )
 
                 body = json.dumps(response_payload or {"ok": True}).encode("utf-8")
                 reason = "OK" if status == 200 else "Forbidden"
@@ -77,8 +82,12 @@ class AirzoneHttpClientTests(unittest.IsolatedAsyncioTestCase):
                 method,
                 "127.0.0.1",
                 int(address[1]),
-                "/api/v1/hvac",
-                request_body or {"systemID": 0, "zoneID": 0},
+                request_path,
+                (
+                    request_body
+                    if request_body is not None
+                    else (None if method.upper() == "GET" else {"systemID": 0, "zoneID": 0})
+                ),
             )
             return result, observed
         finally:
@@ -96,6 +105,35 @@ class AirzoneHttpClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(headers["user-agent"], "aioairzone")
         self.assertEqual(headers["accept"], "*/*")
         self.assertEqual(observed["body"], {"systemID": 0, "zoneID": 0})
+
+    async def test_get_iaq_uses_query_path_without_json_body(self) -> None:
+        expected = {
+            "data": [
+                {
+                    "systemID": 1,
+                    "iaqsensorID": 1,
+                    "co2_value": 524,
+                    "iaq_score": 96,
+                }
+            ]
+        }
+        result, observed = await self._call_client(
+            method="GET",
+            request_path="/api/v1/iaq?systemid=1&iaqsensorid=1",
+            response_payload=expected,
+        )
+
+        self.assertEqual(result, expected)
+        self.assertEqual(
+            observed["request_line"],
+            "GET /api/v1/iaq?systemid=1&iaqsensorid=1 HTTP/1.1",
+        )
+        headers = observed["headers"]
+        self.assertEqual(headers["user-agent"], "aioairzone")
+        self.assertEqual(headers["accept"], "*/*")
+        self.assertEqual(headers["content-length"], "0")
+        self.assertNotIn("content-type", headers)
+        self.assertIsNone(observed["body"])
 
     async def test_put_matches_legacy_request_shape(self) -> None:
         body = {"systemID": 1, "zoneID": 2, "setpoint": 22.5}
