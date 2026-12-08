@@ -69,7 +69,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch. The default branch remains `master`, so adding this repository to HACS now will not install this variant. To test it, copy the `custom_components/airzone_control` directory from the experimental branch.
+**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.3`. Do not select the stable `1.9.1` version.
 
 ### Manual
 
