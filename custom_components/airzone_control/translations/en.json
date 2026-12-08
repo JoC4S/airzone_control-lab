@@ -12,7 +12,23 @@
                                                         "name":  "Copy setpoint to all (Hotel)"
                                                     }
                               },
-                   "select":  {
+                   "select":  {
+      "heat_stage": {
+        "name": "Heating stage",
+        "state": {
+          "air": "Air",
+          "radiant": "Radiant",
+          "combined": "Combined"
+        }
+      },
+      "cold_stage": {
+        "name": "Cooling stage",
+        "state": {
+          "air": "Air",
+          "radiant": "Radiant",
+          "combined": "Combined"
+        }
+      },
                                   "mode":  {
                                                "name":  "Mode",
                                                "state":  {
