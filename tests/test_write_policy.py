@@ -21,13 +21,17 @@ AirzoneWritePolicyError = MODULE.AirzoneWritePolicyError
 build_zone_setpoint_payload = MODULE.build_zone_setpoint_payload
 build_zone_power_payload = MODULE.build_zone_power_payload
 build_zone_mode_payload = MODULE.build_zone_mode_payload
+build_zone_speed_payload = MODULE.build_zone_speed_payload
+allowed_zone_speeds = MODULE.allowed_zone_speeds
 validate_zone_setpoint_request = MODULE.validate_zone_setpoint_request
 validate_zone_power_request = MODULE.validate_zone_power_request
 validate_zone_mode_request = MODULE.validate_zone_mode_request
+validate_zone_speed_request = MODULE.validate_zone_speed_request
 validate_zone_setpoint_limits = MODULE.validate_zone_setpoint_limits
 validate_zone_setpoint_response = MODULE.validate_zone_setpoint_response
 validate_zone_power_response = MODULE.validate_zone_power_response
 validate_zone_mode_response = MODULE.validate_zone_mode_response
+validate_zone_speed_response = MODULE.validate_zone_speed_response
 
 
 class AirzoneWritePolicyTests(unittest.TestCase):
@@ -142,6 +146,54 @@ class AirzoneWritePolicyTests(unittest.TestCase):
             validate_zone_mode_response(
                 {"data": [{"systemID": 1, "zoneID": 2, "on": 1, "mode": 2}]},
                 1, 2, 3,
+            )
+
+    def test_allowed_zone_speeds_use_explicit_values(self) -> None:
+        self.assertEqual(allowed_zone_speeds({"speed_values": [0, 1, 2, 3]}), {0, 1, 2, 3})
+
+    def test_allowed_zone_speeds_derive_range_from_speed_count(self) -> None:
+        self.assertEqual(allowed_zone_speeds({"speeds": 3, "speed": 2}), {1, 2, 3})
+        self.assertEqual(allowed_zone_speeds({"speeds": 3, "speed": 0}), {0, 1, 2, 3})
+
+    def test_allowed_zone_speeds_fall_back_to_current_speed_only(self) -> None:
+        self.assertEqual(allowed_zone_speeds({"speed": 2}), {2})
+
+    def test_accepts_only_advertised_speed_for_zone(self) -> None:
+        self.assertEqual(
+            validate_zone_speed_request("PUT", "/hvac", {"systemID": 1, "zoneID": 2, "on": 1, "speed": 2}, {0, 1, 2, 3}),
+            {"systemID": 1, "zoneID": 2, "on": 1, "speed": 2},
+        )
+
+    def test_rejects_speed_not_advertised_for_zone(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_speed_request("PUT", "/hvac", {"systemID": 1, "zoneID": 2, "on": 1, "speed": 4}, {0, 1, 2, 3})
+
+    def test_rejects_speed_write_without_on_one(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_speed_request("PUT", "/hvac", {"systemID": 1, "zoneID": 2, "on": 0, "speed": 2}, {1, 2, 3})
+
+    def test_rejects_extra_fields_in_speed_write(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_speed_request("PUT", "/hvac", {"systemID": 1, "zoneID": 2, "on": 1, "speed": 2, "mode": 3}, {1, 2, 3})
+
+    def test_accepts_matching_speed_acknowledgement(self) -> None:
+        validate_zone_speed_response(
+            {"data": [{"systemID": 1, "zoneID": 2, "on": 1, "speed": 2}]},
+            1, 2, 2,
+        )
+
+    def test_rejects_mismatched_speed_acknowledgement(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_speed_response(
+                {"data": [{"systemID": 1, "zoneID": 2, "on": 1, "speed": 3}]},
+                1, 2, 2,
+            )
+
+    def test_rejects_speed_acknowledgement_for_other_zone(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_speed_response(
+                {"data": [{"systemID": 1, "zoneID": 3, "on": 1, "speed": 2}]},
+                1, 2, 2,
             )
 
     def test_accepts_zone_temperature_bounds_inclusive(self) -> None:
