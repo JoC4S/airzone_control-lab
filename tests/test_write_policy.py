@@ -40,6 +40,10 @@ build_zone_stage_payload = MODULE.build_zone_stage_payload
 validate_zone_stage_request = MODULE.validate_zone_stage_request
 validate_zone_stage_write_response = MODULE.validate_zone_stage_write_response
 validate_zone_stage_response = MODULE.validate_zone_stage_response
+build_zone_eco_adapt_payload = MODULE.build_zone_eco_adapt_payload
+validate_zone_eco_adapt_request = MODULE.validate_zone_eco_adapt_request
+validate_zone_eco_adapt_write_response = MODULE.validate_zone_eco_adapt_write_response
+validate_zone_eco_adapt_response = MODULE.validate_zone_eco_adapt_response
 
 
 class AirzoneWritePolicyTests(unittest.TestCase):
@@ -428,6 +432,74 @@ class AirzoneWritePolicyTests(unittest.TestCase):
                 with self.assertRaises(AirzoneWritePolicyError):
                     validate_zone_stage_response(
                         zone, system_id, zone_id, field, stage, expected_on
+                    )
+
+
+    def test_eco_adapt_payload_allows_only_the_five_reported_values(self) -> None:
+        for value in ("off", "manual", "a", "a_p", "a_pp"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    build_zone_eco_adapt_payload(1, 2, value),
+                    {"systemID": 1, "zoneID": 2, "eco_adapt": value},
+                )
+
+    def test_eco_adapt_payload_rejects_unknown_values_and_invalid_zone_ids(self) -> None:
+        for value in ("auto", "A++", "a++", "", None):
+            with self.subTest(value=value):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    build_zone_eco_adapt_payload(1, 2, value)
+        with self.assertRaises(AirzoneWritePolicyError):
+            build_zone_eco_adapt_payload(0, 2, "a")
+        with self.assertRaises(AirzoneWritePolicyError):
+            build_zone_eco_adapt_payload(1, 0, "a")
+
+    def test_eco_adapt_request_requires_exact_one_zone_put(self) -> None:
+        body = {"systemID": 1, "zoneID": 2, "eco_adapt": "a_pp"}
+        self.assertEqual(
+            validate_zone_eco_adapt_request("PUT", "/hvac", body),
+            body,
+        )
+        for method, path, invalid_body in (
+            ("POST", "/hvac", body),
+            ("PUT", "/iaq", body),
+            ("PUT", "/hvac", {**body, "on": 1}),
+            ("PUT", "/hvac", {**body, "mode": 3}),
+        ):
+            with self.subTest(method=method, path=path, body=invalid_body):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    validate_zone_eco_adapt_request(method, path, invalid_body)
+
+    def test_eco_adapt_acknowledgement_rejects_api_errors(self) -> None:
+        validate_zone_eco_adapt_write_response({"ok": True})
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_eco_adapt_write_response(
+                {"errors": [{"error": "request malformed"}]}
+            )
+
+    def test_eco_adapt_readback_confirms_value_and_unchanged_power(self) -> None:
+        for on in (0, 1):
+            with self.subTest(on=on):
+                validate_zone_eco_adapt_response(
+                    {
+                        "systemID": 1,
+                        "zoneID": 2,
+                        "on": on,
+                        "eco_adapt": "a_pp",
+                    },
+                    1, 2, "a_pp", on,
+                )
+
+    def test_eco_adapt_readback_rejects_wrong_zone_value_or_power(self) -> None:
+        invalid_cases = (
+            ({"systemID": 1, "zoneID": 3, "on": 1, "eco_adapt": "a_pp"}, 1, 2, "a_pp", 1),
+            ({"systemID": 1, "zoneID": 2, "on": 1, "eco_adapt": "a_p"}, 1, 2, "a_pp", 1),
+            ({"systemID": 1, "zoneID": 2, "on": 0, "eco_adapt": "a_pp"}, 1, 2, "a_pp", 1),
+        )
+        for zone, system_id, zone_id, eco_adapt, expected_on in invalid_cases:
+            with self.subTest(zone=zone):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    validate_zone_eco_adapt_response(
+                        zone, system_id, zone_id, eco_adapt, expected_on
                     )
 
 
