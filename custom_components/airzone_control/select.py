@@ -11,6 +11,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import AirzoneCoordinator
+from .write_policy import allowed_zone_speeds
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -383,38 +384,7 @@ class ZoneFanSpeedSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
         return self.coordinator.get_zone(self._sid, self._zid) or {}
 
     def _speed_values(self) -> List[int]:
-        z = self._zone()
-        sv = z.get("speed_values")
-        if isinstance(sv, list) and sv:
-            out: List[int] = []
-            for x in sv:
-                try:
-                    v = int(x)
-                    if v not in out:
-                        out.append(v)
-                except Exception:
-                    continue
-            return sorted(out)
-        try:
-            n = int(z.get("speeds", 0) or 0)
-        except Exception:
-            n = 0
-        vals: List[int] = []
-        if n > 0:
-            cur = None
-            try:
-                cur = int(z.get("speed"))
-            except Exception:
-                pass
-            include_auto = (cur == 0) or ("speed_type" in z)
-            start = 0 if include_auto else 1
-            vals = list(range(start, n + 1))
-        if not vals and "speed" in z:
-            try:
-                vals = [int(z.get("speed"))]
-            except Exception:
-                vals = []
-        return vals
+        return sorted(allowed_zone_speeds(self._zone()))
 
     def _label_for(self, value: int) -> str:
         return "auto" if value == 0 else f"speed_{value}"
@@ -464,7 +434,7 @@ class ZoneFanSpeedSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
             )
             return
         value = int(rev[option])
-        await self.coordinator.async_set_zone_params(self._sid, self._zid, on=1, speed=value)
+        await self.coordinator.async_set_zone_speed(self._sid, self._zid, speed=value)
 
     def _handle_coordinator_update(self) -> None:
         self.async_write_ha_state()
