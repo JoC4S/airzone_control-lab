@@ -2,7 +2,9 @@
 
 # Airzone Control para Home Assistant
 
-> **Rama experimental: `experimental-ha-2026.12`.** El perfil Local API lee los datos HVAC mediante una única petición `POST /api/v1/hvac` por HTTP en el puerto `3000`, con un intervalo mínimo de 60 segundos. Además, consulta las sondas IAQ mediante `GET /api/v1/iaq`, limitado a los parámetros positivos `systemid` e `iaqsensorid`; usa el número de sondas anunciado por `num_airqsensors` o prueba el identificador 1 cuando el Webserver no publica ese recuento. Esta lectura es independiente de los metadatos del Webserver. No se habilita GET genérico ni escritura IAQ. Las escrituras HVAC permitidas, siempre sobre una sola zona, cubren consigna, encendido/apagado, modo HVAC anunciado por la API, velocidad del ventilador, temporizador Sleep, etapas de calor/frío y Eco-Adapt. El selector y el sensor Eco-Adapt muestran Apagado, Manual, Eco, Eco+ y Eco++ donde la API publica `eco_adapt`; su escritura atraviesa una lista estricta de campos permitidos, se verifica mediante una nueva lectura HVAC y no envía el campo `on`. Se muestran selectores independientes `Etapa de calor` y `Etapa de frío` cuando la zona informa de la etapa activa y de las etapas disponibles. Sus opciones son Aire, Radiante y Combinado. Las escrituras envían exclusivamente `systemID`, `zoneID` y uno de los campos documentados en minúsculas `heatstage` o `coldstage`, limitados por `heatstages` o `coldstages`. Tras el acuse de recibo del PUT, una nueva lectura POST de HVAC confirma la etapa aplicada y que el estado `on` no haya cambiado. El sensor del valor Sleep se identifica como `Temporizador Sleep`. Esta rama sirve para pruebas incrementales de la Local API y no sustituye a la integración completa `1.9.1`. La ruta Cloud queda fuera de esta prueba; la lectura IAQ local requiere validación en el Webserver real.
+> **Rama experimental: `experimental-ha-2026.12`.** El perfil Local API lee los datos HVAC mediante una única petición `POST /api/v1/hvac` por HTTP en el puerto `3000`, con un intervalo mínimo de 60 segundos. Consulta las sondas IAQ mediante `GET /api/v1/iaq`, limitado a los parámetros positivos `systemid` e `iaqsensorid`, y no habilita GET genérico ni escritura IAQ. Las escrituras HVAC permitidas, siempre sobre una sola zona, cubren consigna, encendido/apagado, modo HVAC anunciado por la API, velocidad del ventilador, temporizador Sleep, etapas de calor/frío, Eco-Adapt y Antihielo. El nuevo interruptor `Protección antihielo` solo se crea en zonas que publican `antifreeze`; envía exclusivamente `systemID`, `zoneID` y `antifreeze` (0/1), y verifica el resultado mediante una nueva lectura HVAC, comprobando que no cambie el estado `on`. La escritura Antihielo procede de una implementación comunitaria y requiere validación en el Webserver real. El resto de los controles existentes mantiene sus listas estrictas de campos y comprobaciones de lectura posterior. Esta rama sirve para pruebas incrementales de la Local API y no sustituye a la integración completa `1.9.1`; la ruta Cloud queda fuera de esta prueba.
+
+
 
 
 
@@ -72,7 +74,7 @@ Importante: controladoras como Flexa 3 por sí solas pueden no exponer la API RE
 
 ### HACS
 
-**Importante:** la rama experimental `experimental-ha-2026.12` no es la rama predeterminada; `master` permanece intacta. Para instalar la variante de laboratorio desde HACS, añade `JoC4S/airzone_control-lab` como repositorio personalizado, habilita las versiones preliminares y selecciona la release `1.9.1-lab.16`. No selecciones la versión estable `1.9.1`.
+**Importante:** la rama experimental `experimental-ha-2026.12` no es la rama predeterminada; `master` permanece intacta. Para instalar la variante de laboratorio desde HACS, añade `JoC4S/airzone_control-lab` como repositorio personalizado, habilita las versiones preliminares y selecciona la release `1.9.1-lab.17`. No selecciones la versión estable `1.9.1`.
 
 ### Manual
 
