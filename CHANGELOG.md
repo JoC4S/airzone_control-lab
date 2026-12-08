@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 1.9.1-lab.14 - Fix Eco-Adapt transport write gate
+
+### Fixed
+
+- The central HTTP layer now includes Eco-Adapt in its strict write allow-list.
+- The accepted payload contains exactly `systemID`, `zoneID` and `eco_adapt`; additional fields remain rejected.
+- The target zone must exist, expose `eco_adapt` and have a valid current power state before the PUT is allowed.
+- The follow-up HVAC read remains in place to verify the written value and unchanged `on` state.
+
+### Test note
+
+- Version `lab.13` added the selector and dedicated writer, but the central HTTP layer rejected the payload before sending it. This version fixes that omission.
+- Actual write compatibility with the WebServer still requires testing after the local gate is passed.
+
+
 ## 1.9.1-lab.13 - Per-zone Eco-Adapt selector
 
 ### Added
