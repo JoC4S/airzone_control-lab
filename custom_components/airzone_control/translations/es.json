@@ -323,7 +323,7 @@
         "name": "Ventana abierta"
       },
       "antifreeze": {
-        "name": "Antihielo"
+        "name": "Estado de protección antihielo"
       },
       "cloud_connected": {
         "name": "Nube conectada"
@@ -339,9 +339,6 @@
       }
     },
     "switch": {
-      "antifreeze": {
-        "name": "Protección antihielo"
-      },
       "acs_power": {
         "name": "Encendido ACS"
       },
