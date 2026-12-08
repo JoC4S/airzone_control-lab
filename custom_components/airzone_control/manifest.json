@@ -1,9 +1,9 @@
 {
   "domain": "airzone_control",
-  "name": "Airzone Control",
-  "documentation": "https://github.com/tecnoyfoto/airzone_control",
-  "issue_tracker": "https://github.com/tecnoyfoto/airzone_control/issues",
-  "version": "1.9.1",
+  "name": "Airzone Control Lab (read-only)",
+  "documentation": "https://github.com/JoC4S/airzone_control-lab",
+  "issue_tracker": "https://github.com/JoC4S/airzone_control-lab/issues",
+  "version": "1.9.1-lab.1",
   "requirements": [],
   "codeowners": [
     "@tecnoyfoto"
