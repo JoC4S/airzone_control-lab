@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import timedelta
 from typing import Any, Tuple, Optional
-
-import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import DOMAIN, DEFAULT_HOST, DEFAULT_PORT, DEFAULT_SCAN_INTERVAL
+from .airzone_http import AirzoneHttpClient, AirzoneHttpError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -59,11 +59,15 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         self._host = host.strip()
         self._port = int(port or DEFAULT_PORT)
         self._https_port = 3443
-        self._prefix: str | None = api_prefix  # puede venir del config_flow
-        self._prefer_https: Optional[bool] = None  # autodetección en runtime
-        self._verify_ssl = bool(verify_ssl)
-        self._register_integration_driver = bool(register_integration_driver)
-        scan_seconds = max(2, int(scan_interval or DEFAULT_SCAN_INTERVAL))
+        # Perfil experimental fijo: API Local v1 sobre HTTP/3000, sin autodetección.
+        self._prefix = '/api/v1'
+        self._prefer_https: Optional[bool] = False
+        self._verify_ssl = bool(verify_ssl)  # Se conserva por compatibilidad de configuración.
+        self._register_integration_driver = False
+        self._http_client = AirzoneHttpClient()
+        self._request_lock = asyncio.Lock()
+        self._request_number = 0
+        scan_seconds = max(60, int(scan_interval or DEFAULT_SCAN_INTERVAL))
 
         super().__init__(
             hass,
@@ -73,8 +77,6 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             config_entry=config_entry,
             always_update=False,
         )
-
-        self._session = async_get_clientsession(hass)
 
         # Caches de datos normalizados
         self.webserver: dict | None = None
@@ -110,30 +112,9 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         # Compatibilidad entre varias entradas (p. ej. Local + Cloud simultáneas)
         self.connection_type = "local"
         self.uid_scope = "local"
-        self.read_only = False
+        self.read_only = True
 
-    # ---------------- bases URL / sesión ----------------
-    def _http_base(self) -> str:
-        return f"http://{self._host}:{self._port}{(self._prefix or '')}"
-
-    def _https_base(self) -> str:
-        return f"https://{self._host}:{self._https_port}{(self._prefix or '')}"
-
-    async def _ensure_session(self) -> aiohttp.ClientSession:
-        return self._session
-
-    def _ssl_option(self, scheme: str) -> bool | None:
-        """Return explicit SSL handling only when verification is disabled."""
-        if scheme == "https" and not self._verify_ssl:
-            return False
-        return None
-
-    def _base_for(self, scheme: str, prefix: str | None = None) -> str:
-        """Build an API base URL without unsafe string replacement."""
-        port = self._https_port if scheme == "https" else self._port
-        effective_prefix = self._prefix if prefix is None else prefix
-        return f"{scheme}://{self._host}:{port}{effective_prefix or ''}"
-
+    # ---------------- HTTP Local API conservador ----------------
     def scoped_unique_id(self, legacy_unique_id: str) -> str:
         """Devuelve un unique_id estable, preservando los IDs locales actuales."""
         if self.connection_type == "local":
@@ -146,126 +127,65 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             return legacy_identifier
         return f"{self.uid_scope}::{legacy_identifier}"
 
-    async def _detect_prefix(self) -> None:
-        """Detecta prefijo ('', '/api/v1') probando primero el esquema preferido y, si falla, el alternativo."""
-        if self._prefix is not None and self._prefer_https is not None:
-            return
-        timeout = 6
-        s = await self._ensure_session()
-        prefixes = (
-            [self._prefix]
-            if self._prefix is not None
-            else CANDIDATE_PREFIXES
-        )
-
-        # Orden de prueba: si ya se decidió https/http, respetarlo; si no, http primero.
-        schemes = ["https", "http"] if self._prefer_https else ["http", "https"]
-
-        for scheme in schemes:
-            for pref in prefixes:
-                base = self._base_for(scheme, pref)
-                ssl_opt = self._ssl_option(scheme)
-                try:
-                    async with s.get(f"{base}/webserver", timeout=timeout, ssl=ssl_opt) as r:
-                        if 200 <= r.status < 300:
-                            self._prefix = pref
-                            self._prefer_https = (scheme == "https")
-                            self.transport_scheme = scheme
-                            self.transport_webserver = "GET"
-                            _LOGGER.debug("Detected API prefix via GET /webserver: %s (scheme=%s)", pref, scheme)
-                            return
-                except (aiohttp.ClientError, TimeoutError):
-                    pass
-                try:
-                    async with s.post(f"{base}/webserver", json={}, timeout=timeout, ssl=ssl_opt) as r:
-                        if 200 <= r.status < 300:
-                            self._prefix = pref
-                            self._prefer_https = (scheme == "https")
-                            self.transport_scheme = scheme
-                            self.transport_webserver = "POST"
-                            _LOGGER.debug("Detected API prefix via POST /webserver: %s (scheme=%s)", pref, scheme)
-                            return
-                except (aiohttp.ClientError, TimeoutError):
-                    pass
-        # Si no detecta, deja _prefix tal cual (None) y que fallen las llamadas con logs útiles.
-
-    # ---------------- helpers HTTP genéricos (GET/POST con HTTPS fallback) ----------------
     async def _request_json(
-        self, method: str, path: str, *, params: dict | None = None, body: dict | None = None, timeout: int = 8
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict | None = None,
+        body: dict | None = None,
+        timeout: int = 10,
     ) -> dict | list | None:
-        """
-        Intenta la llamada en orden preferido (http/https) y hace fallback al alternativo.
-        La verificación TLS solo se desactiva mediante una opción explícita.
-        """
-        await self._detect_prefix()
-        s = await self._ensure_session()
+        """Ejecuta una única lectura POST por HTTP, sin fallback ni rutas alternativas."""
+        if method != "POST" or path != "/hvac":
+            raise HomeAssistantError(
+                "El perfil experimental solo permite POST /api/v1/hvac de lectura"
+            )
+        if params:
+            raise HomeAssistantError("El perfil experimental no admite parámetros GET")
 
-        # Construir candidatos en orden
-        order = ["https", "http"] if self._prefer_https else ["http", "https"]
-        bases = []
-        for scheme in order:
-            base = self._https_base() if scheme == "https" else self._http_base()
-            ssl_opt = self._ssl_option(scheme)
-            bases.append((scheme, base, ssl_opt))
+        self._request_number += 1
+        request_number = self._request_number
+        started = time.monotonic()
 
-        last_status = None
-        last_error: str | None = None
-        for scheme, base, ssl_opt in bases:
-            url = f"{base}{path}"
+        async with self._request_lock:
             try:
-                if method == "GET":
-                    async with s.get(url, params=params, timeout=timeout, ssl=ssl_opt) as resp:
-                        txt = await resp.text()
-                        if not 200 <= resp.status < 300:
-                            _LOGGER.debug("%s %s failed with HTTP %s", method, path, resp.status)
-                            last_status = resp.status
-                            if resp.status >= 500 and self._prefer_https is not None:
-                                self._prefer_https = scheme == "https"
-                                self.transport_scheme = scheme
-                                return None
-                            continue
-                        try:
-                            data = await resp.json(content_type=None)
-                        except Exception:
-                            data = {"raw": txt}
-                else:
-                    async with s.request(method, url, json=(body or {}), timeout=timeout, ssl=ssl_opt) as resp:
-                        txt = await resp.text()
-                        if not 200 <= resp.status < 300:
-                            _LOGGER.debug("%s %s failed with HTTP %s", method, path, resp.status)
-                            last_status = resp.status
-                            if resp.status >= 500 and self._prefer_https is not None:
-                                self._prefer_https = scheme == "https"
-                                self.transport_scheme = scheme
-                                return None
-                            continue
-                        try:
-                            data = await resp.json(content_type=None)
-                        except Exception:
-                            data = {"raw": txt}
+                payload = await self._http_client.post_json(
+                    self._host,
+                    self._port,
+                    f"{self._prefix}{path}",
+                    body or {},
+                    timeout=timeout,
+                )
+            except AirzoneHttpError as err:
+                elapsed = time.monotonic() - started
+                _LOGGER.warning(
+                    "Airzone lab request #%s POST %s failed after %.3fs: %s",
+                    request_number,
+                    path,
+                    elapsed,
+                    err,
+                )
+                return None
 
-                # éxito
-                self._prefer_https = (scheme == "https")
-                self.transport_scheme = scheme
-                return data
-            except (aiohttp.ClientError, TimeoutError) as err:
-                last_error = type(err).__name__
-                continue
-
-        if last_status:
-            _LOGGER.debug("%s %s final error: HTTP %s", method, path, last_status)
-        elif last_error:
-            _LOGGER.debug("%s %s final error: %s", method, path, last_error)
-        return None
+        elapsed = time.monotonic() - started
+        self.transport_scheme = "http"
+        _LOGGER.debug(
+            "Airzone lab request #%s POST %s completed in %.3fs",
+            request_number,
+            path,
+            elapsed,
+        )
+        return payload
 
     async def _get_json(self, path: str, params: dict | None = None) -> dict | list | None:
-        return await self._request_json("GET", path, params=params)
+        raise HomeAssistantError("GET está deshabilitado en el perfil experimental")
 
     async def _post_json(self, path: str, body: dict) -> dict | list | None:
         return await self._request_json("POST", path, body=body)
 
     async def _put_json(self, path: str, body: dict) -> dict | list | None:
-        return await self._request_json("PUT", path, body=body)
+        raise HomeAssistantError("Las escrituras están deshabilitadas en el perfil experimental")
 
     # ---------------- Normalizadores ----------------
 
@@ -779,63 +699,15 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
 
     # ---------------- fetchers ----------------
 
-    async def _fetch_hvac_all(self) -> list[dict]:
-        """Lee todas las zonas de todos los sistemas (broadcast) con fallback por systemID real."""
-        attempts = [
-            ("GET", 127),
-            ("GET", 0),
-            ("POST", 127),
-            ("POST", 0),
-        ]
-        if self.transport_hvac:
-            preferred = next(
-                (
-                    attempt
-                    for attempt in attempts
-                    if self.transport_hvac == f"{attempt[0]}({attempt[1]})"
-                ),
-                None,
-            )
-            if preferred:
-                attempts.remove(preferred)
-                attempts.insert(0, preferred)
-
-        for method, system_id in attempts:
-            if method == "GET":
-                payload = await self._get_json(
-                    "/hvac", params={"systemid": system_id, "zoneid": 0}
-                )
-            else:
-                payload = await self._post_json(
-                    "/hvac", {"systemID": system_id, "zoneID": 0}
-                )
-            if isinstance(payload, (dict, list)) and self._extract_zone_list(payload):
-                self.transport_hvac = f"{method}({system_id})"
-                return payload
-
-        # 5) Fallback por systemID reales conocidos (sin tocar la lógica de control/PUT)
-        combined: list[dict] = []
-        seen: set[tuple[int, int]] = set()
-        used_ids: list[int] = []
-        for sid in self._known_system_ids():
-            payload = await self._fetch_hvac_system(sid)
-            items = self._extract_zone_list(payload) if isinstance(payload, (dict, list)) else []
-            if not items:
-                continue
-            used_ids.append(sid)
-            for item in items:
-                try:
-                    key = (int(item.get("systemID")), int(item.get("zoneID")))
-                except Exception:
-                    continue
-                if key in seen:
-                    continue
-                seen.add(key)
-                combined.append(item)
-
-        if combined:
-            self.transport_hvac = f"SYSTEM({','.join(str(s) for s in used_ids)})"
-            return {"data": combined}
+    async def _fetch_hvac_all(self) -> list[dict] | dict:
+        """Realiza una única lectura broadcast igual que la biblioteca congelada."""
+        payload = await self._post_json(
+            "/hvac",
+            {"systemID": 0, "zoneID": 0},
+        )
+        if isinstance(payload, (dict, list)) and self._extract_zone_list(payload):
+            self.transport_hvac = "POST(0)"
+            return payload
 
         self.transport_hvac = "EMPTY"
         return {"data": []}
@@ -1012,63 +884,74 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             systems.setdefault(int(sid), {"systemID": int(sid)})
         self.systems = systems
 
-        # 2) Webserver info (método exitoso recordado)
-        if (
-            self.webserver is None
-            or self._update_count % self._metadata_refresh_every == 0
-        ):
-            try:
-                ws = await self._fetch_webserver()
-                if isinstance(ws, dict):
-                    self.webserver = ws
-                    self.webserver_update_success = True
-                elif self.webserver is not None:
+        if not self.read_only:
+            # 2) Webserver info (método exitoso recordado)
+            if (
+                self.webserver is None
+                or self._update_count % self._metadata_refresh_every == 0
+            ):
+                try:
+                    ws = await self._fetch_webserver()
+                    if isinstance(ws, dict):
+                        self.webserver = ws
+                        self.webserver_update_success = True
+                    elif self.webserver is not None:
+                        self.webserver_update_success = False
+                except Exception as e:
                     self.webserver_update_success = False
-            except Exception as e:
-                self.webserver_update_success = False
-                _LOGGER.debug("Webserver fetch error: %s", type(e).__name__)
+                    _LOGGER.debug("Webserver fetch error: %s", type(e).__name__)
 
-        if not self.version:
-            try:
-                version_payload = await self._post_json("/version", {})
-                detected_version = self._extract_version(version_payload)
+            if not self.version:
+                try:
+                    version_payload = await self._post_json("/version", {})
+                    detected_version = self._extract_version(version_payload)
+                    if detected_version:
+                        self.version = detected_version
+                except Exception as e:
+                    _LOGGER.debug("Version fetch error: %s", type(e).__name__)
+
+            if not self.version and isinstance(self.webserver, dict):
+                detected_version = self._extract_version(self.webserver)
                 if detected_version:
                     self.version = detected_version
-            except Exception as e:
-                _LOGGER.debug("Version fetch error: %s", type(e).__name__)
 
-        if not self.version and isinstance(self.webserver, dict):
-            detected_version = self._extract_version(self.webserver)
-            if detected_version:
-                self.version = detected_version
+            await self._ensure_integration_driver()
 
-        await self._ensure_integration_driver()
+            # 3) IAQ
+            iaq_items = await self._fetch_iaq_all()
+            new_iaqs: dict[tuple[int, int], dict] = {}
+            for item in iaq_items:
+                try:
+                    sid = int(item.get("systemID"))
+                    iid = int(item.get("iaqsensorID"))
+                    new_iaqs[(sid, iid)] = item
+                except Exception:
+                    continue
 
-        # 3) IAQ
-        iaq_items = await self._fetch_iaq_all()
-        new_iaqs: dict[tuple[int, int], dict] = {}
-        for item in iaq_items:
-            try:
-                sid = int(item.get("systemID"))
-                iid = int(item.get("iaqsensorID"))
-                new_iaqs[(sid, iid)] = item
-            except Exception:
-                continue
+            if new_iaqs:
+                self.iaqs = new_iaqs
+                self._iaq_empty_reads = 0
+                self.iaq_update_success = True
+            elif self.iaqs:
+                self._iaq_empty_reads += 1
+                if self.iaq_update_success:
+                    _LOGGER.warning(
+                        "IAQ update returned no data; IAQ entities will be unavailable"
+                    )
+                self.iaq_update_success = False
+            else:
+                self.iaqs = {}
+                self.iaq_update_success = True
 
-        if new_iaqs:
-            self.iaqs = new_iaqs
-            self._iaq_empty_reads = 0
-            self.iaq_update_success = True
-        elif self.iaqs:
-            self._iaq_empty_reads += 1
-            if self.iaq_update_success:
-                _LOGGER.warning(
-                    "IAQ update returned no data; IAQ entities will be unavailable"
-                )
-            self.iaq_update_success = False
         else:
+            # En esta fase solo se consulta HVAC; IAQ y metadatos quedan fuera.
+            self.webserver = None
+            self.version = None
             self.iaqs = {}
+            self.iaq_fallback = {}
             self.iaq_update_success = True
+            self.webserver_update_success = False
+            self.transport_iaq = "DISABLED_READ_ONLY"
 
         # 4) Perfiles de sistema
         system_ids = sorted({sid for (sid, _z) in mapped.keys()})
@@ -1079,9 +962,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             prof["iaq_count"] = len([1 for (s, _i) in self.iaqs.keys() if s == sid]) or (1 if sid in self.iaq_fallback else 0)
             self.system_profiles[sid] = prof
 
-        # 5) Enforce follow-master en segundo plano
-        for sid in list(self._follow_master_enabled):
-            self._schedule_follow_master(sid)
+        # El perfil de laboratorio no ejecuta automatismos de escritura.
 
         return AirzoneData(
             mapped,
@@ -1103,78 +984,29 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
 
     # ---------------- setters ----------------
 
-    async def async_set_zone_params(self, system_id: int, zone_id: int, *, request_refresh: bool = True, **kwargs) -> dict | None:
-        """PUT /hvac con refresco inmediato (no bloqueante)."""
-        body = {"systemID": int(system_id), "zoneID": int(zone_id)}
-        body.update(kwargs)
-        await self._detect_prefix()
-        s = await self._ensure_session()
+    async def async_set_zone_params(
+        self,
+        system_id: int,
+        zone_id: int,
+        *,
+        request_refresh: bool = True,
+        **kwargs,
+    ) -> dict | None:
+        """Bloquea cualquier orden de climatización en el perfil experimental."""
+        raise HomeAssistantError(
+            "Airzone Control lab está en modo de solo lectura; no se envió ninguna orden"
+        )
 
-        # Intentar PUT por esquema preferido y fallback
-        for scheme in (["https","http"] if self._prefer_https else ["http","https"]):
-            base = self._https_base() if scheme == "https" else self._http_base()
-            url = f"{base}/hvac"
-            try:
-                async with s.put(
-                    url,
-                    json=body,
-                    timeout=6,
-                    ssl=self._ssl_option(scheme),
-                ) as resp:
-                    txt = await resp.text()
-                    if not 200 <= resp.status < 300:
-                        _LOGGER.error("PUT /hvac failed with HTTP %s", resp.status)
-                        continue
-                    try:
-                        data = await resp.json(content_type=None)
-                    except Exception:
-                        data = {"raw": txt}
-                    # refresco sin bloquear
-                    if request_refresh:
-                        self.hass.async_create_task(self.async_request_refresh())
-                    self._prefer_https = (scheme == "https")
-                    self.transport_scheme = scheme
-                    return data
-            except Exception as e:
-                _LOGGER.debug("PUT /hvac failed on %s: %s", scheme, type(e).__name__)
-                continue
-
-        raise UpdateFailed("PUT /hvac failed on both http/https")
-
-    async def async_set_iaq_params(self, system_id: int, iaq_id: int, **kwargs) -> dict | None:
-        """PUT /iaq con refresco inmediato (no bloqueante)."""
-        body = {"systemID": int(system_id), "iaqsensorID": int(iaq_id)}
-        body.update(kwargs)
-        await self._detect_prefix()
-        s = await self._ensure_session()
-
-        for scheme in (["https","http"] if self._prefer_https else ["http","https"]):
-            base = self._https_base() if scheme == "https" else self._http_base()
-            url = f"{base}/iaq"
-            try:
-                async with s.put(
-                    url,
-                    json=body,
-                    timeout=6,
-                    ssl=self._ssl_option(scheme),
-                ) as resp:
-                    txt = await resp.text()
-                    if not 200 <= resp.status < 300:
-                        _LOGGER.error("PUT /iaq failed with HTTP %s", resp.status)
-                        continue
-                    try:
-                        data = await resp.json(content_type=None)
-                    except Exception:
-                        data = {"raw": txt}
-                    self.hass.async_create_task(self.async_request_refresh())
-                    self._prefer_https = (scheme == "https")
-                    self.transport_scheme = scheme
-                    return data
-            except Exception as e:
-                _LOGGER.debug("PUT /iaq failed on %s: %s", scheme, type(e).__name__)
-                continue
-
-        raise UpdateFailed("PUT /iaq failed on both http/https")
+    async def async_set_iaq_params(
+        self,
+        system_id: int,
+        iaq_id: int,
+        **kwargs,
+    ) -> dict | None:
+        """Bloquea cualquier cambio IAQ en el perfil experimental."""
+        raise HomeAssistantError(
+            "Airzone Control lab está en modo de solo lectura; no se envió ninguna orden"
+        )
 
     async def async_close(self) -> None:
         """The shared Home Assistant client session is owned by Home Assistant."""
