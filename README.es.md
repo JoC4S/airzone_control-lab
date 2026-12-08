@@ -118,7 +118,7 @@ Campos:
 - **Host**: IP del Airzone Webserver/Aidoo.
 - **Puerto**: normalmente `3000`.
 
-La integración intenta detectar automáticamente el prefijo correcto de la API. Si no puede detectarlo, permite elegirlo manualmente.
+Esta rama utiliza únicamente HTTP en el puerto 3000 y el prefijo fijo `/api/v1`. No detecta prefijos alternativos ni utiliza HTTPS.
 
 Los equipos anunciados en la red pueden aparecer automáticamente en Home Assistant mediante Zeroconf. Para conexiones HTTPS, mantén activada la verificación TLS siempre que el certificado del equipo lo permita.
 
