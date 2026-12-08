@@ -64,9 +64,12 @@ async def async_setup_entry(
         entities.extend(_build_webserver_sensors(coord))
 
     # ---- Sensores IAQ ----
+    created_iaq_unique_ids: set[str] = set()
     if isinstance(getattr(coord, "iaqs", None), dict):
         for (sid, iid), _ in coord.iaqs.items():
-            entities.extend(_build_iaq_sensors(coord, sid, iid))
+            iaq_entities = _build_iaq_sensors(coord, sid, iid)
+            entities.extend(iaq_entities)
+            created_iaq_unique_ids.update(entity.unique_id for entity in iaq_entities)
 
     # ---- Medidores cloud ----
     cloud_energy_meters = getattr(coord, "cloud_energy_meters", None)
@@ -92,6 +95,24 @@ async def async_setup_entry(
             entities.extend(_build_cloud_energy_meter_sensors(coord, str(meter_id)))
 
     async_add_entities(entities)
+
+    @callback
+    def _async_add_discovered_iaq_entities() -> None:
+        """Add IAQ entities when a later poll discovers a previously missing sensor."""
+        new_entities: list[SensorEntity] = []
+        iaqs = getattr(coord, "iaqs", None)
+        if not isinstance(iaqs, dict):
+            return
+        for (sid, iid), _ in iaqs.items():
+            for entity in _build_iaq_sensors(coord, sid, iid):
+                if entity.unique_id in created_iaq_unique_ids:
+                    continue
+                created_iaq_unique_ids.add(entity.unique_id)
+                new_entities.append(entity)
+        if new_entities:
+            async_add_entities(new_entities)
+
+    entry.async_on_unload(coord.async_add_listener(_async_add_discovered_iaq_entities))
 
 
 # ===================================================================
