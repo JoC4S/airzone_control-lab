@@ -55,7 +55,13 @@
         }
       },
       "sleep": {
-        "name": "Reposo"
+        "name": "Temporizador Sleep",
+        "state": {
+          "off": "Desactivado",
+          "30_min": "30 minutos",
+          "60_min": "60 minutos",
+          "90_min": "90 minutos"
+        }
       },
       "slats_vertical": {
         "name": "Lamas verticales"
