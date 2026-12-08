@@ -15,12 +15,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN, CONF_GROUPS
 from .coordinator import AirzoneCoordinator
 from .api_modes import (
     allowed_hvac_modes_for_zone,
     translate_current_mode,
+    power_control_hvac_mode_for_zone,
     HVAC_TO_API_MODE,
 )
 
@@ -275,10 +277,11 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         z = self._zone()
         if not z:
             return [HVACMode.OFF]
-        modes = allowed_hvac_modes_for_zone(z) or [HVACMode.OFF]
-        if getattr(self.coordinator, "read_only", False):
-            return [translate_current_mode(z, modes)]
-        return modes
+        operating_mode = power_control_hvac_mode_for_zone(z)
+        if operating_mode is None:
+            return [HVACMode.OFF]
+        # Only OFF or the zone's already configured mode is selectable.
+        return [HVACMode.OFF, operating_mode]
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -319,31 +322,37 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         )
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        z = self._zone()
+        if z is None:
+            raise HomeAssistantError("Airzone zone is not available")
+
         if hvac_mode == HVACMode.OFF:
-            await self.coordinator.async_set_zone_params(
-                self._system_id,
-                self._zone_id,
-                on=0,
-            )
+            if _zone_is_on(z):
+                await self.coordinator.async_set_zone_power(
+                    self._system_id, self._zone_id, False
+                )
             return
 
-        code = HVAC_TO_API_MODE.get(hvac_mode)
-        body: Dict[str, Any] = {"on": 1}
-        if code is not None:
-            body["mode"] = code
+        allowed_power_mode = power_control_hvac_mode_for_zone(z)
+        if hvac_mode != allowed_power_mode:
+            raise HomeAssistantError(
+                "The laboratory profile only permits OFF or the zone current mode"
+            )
 
-        await self.coordinator.async_set_zone_params(
-            self._system_id,
-            self._zone_id,
-            **body,
-        )
-
+        if not _zone_is_on(z):
+            await self.coordinator.async_set_zone_power(
+                self._system_id, self._zone_id, True
+            )
     async def async_turn_on(self) -> None:
-        await self.coordinator.async_set_zone_power(
-            self._system_id,
-            self._zone_id,
-            True,
-        )
+        z = self._zone()
+        if z is None or power_control_hvac_mode_for_zone(z) is None:
+            raise HomeAssistantError("Cannot safely enable the zone because its current mode is unknown")
+        if not _zone_is_on(z):
+            await self.coordinator.async_set_zone_power(
+                self._system_id,
+                self._zone_id,
+                True,
+            )
 
     async def async_turn_off(self) -> None:
         await self.coordinator.async_set_zone_power(
