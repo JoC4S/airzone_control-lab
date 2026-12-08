@@ -2,7 +2,7 @@
 
 # Airzone Control para Home Assistant
 
-> **Rama experimental: `experimental-ha-2026.12`.** Esta variante Local API realiza una lectura `POST /api/v1/hvac` por HTTP en el puerto `3000`, con un intervalo mínimo de 60 segundos. Las únicas escrituras permitidas son `PUT /api/v1/hvac` para modificar `setpoint` de una sola zona existente (con validación de sus límites) y para cambiar `on` entre `0` y `1` en una sola zona. El selector HVAC solo muestra `Apagado` y el modo que la zona ya tiene configurado; seleccionar uno u otro solo cambia `on`, nunca el modo. Los cambios a otro modo, velocidad, IAQ, registros de driver y cualquier otro campo de escritura están bloqueados. No consulta IAQ ni metadatos del WebServer. Esta variante sirve exclusivamente para probar comunicación, consignas y encendido/apagado individual de zonas; no sustituye a la integración completa `1.9.1`. La ruta Cloud no forma parte de esta prueba.
+> **Rama experimental: `experimental-ha-2026.12`.** Esta variante Local API realiza una lectura `POST /api/v1/hvac` por HTTP en el puerto `3000`, con un intervalo mínimo de 60 segundos. Las únicas escrituras permitidas son `PUT /api/v1/hvac` para modificar `setpoint` de una sola zona existente (con validación de sus límites) y para cambiar `on` entre `0` y `1` en una sola zona. El selector HVAC muestra `Apagado` y los modos que la API de Airzone anuncia como compatibles con cada zona. Seleccionar un modo distinto envía exclusivamente `systemID`, `zoneID`, `mode` y `on=1`, con validación local de la lista de modos admitidos y de la respuesta del WebServer. La velocidad, IAQ, registros de driver, grupos, termostato maestro y cualquier otro campo de escritura siguen bloqueados. No consulta IAQ ni metadatos del WebServer. Esta variante sirve exclusivamente para probar comunicación, consignas, encendido/apagado y selección de modo individual por zona; no sustituye a la integración completa `1.9.1`. La ruta Cloud no forma parte de esta prueba.
 
 
 Airzone Control es una integración personalizada **no oficial** para Home Assistant orientada a instalaciones Airzone.
@@ -70,7 +70,7 @@ Importante: controladoras como Flexa 3 por sí solas pueden no exponer la API RE
 
 ### HACS
 
-**Importante:** la rama experimental `experimental-ha-2026.12` no es la rama predeterminada; `master` permanece intacta. Para instalar la variante de laboratorio desde HACS, añade `JoC4S/airzone_control-lab` como repositorio personalizado, habilita las versiones preliminares y selecciona la release `1.9.1-lab.5`. No selecciones la versión estable `1.9.1`.
+**Importante:** la rama experimental `experimental-ha-2026.12` no es la rama predeterminada; `master` permanece intacta. Para instalar la variante de laboratorio desde HACS, añade `JoC4S/airzone_control-lab` como repositorio personalizado, habilita las versiones preliminares y selecciona la release `1.9.1-lab.6`. No selecciones la versión estable `1.9.1`.
 
 ### Manual
 
