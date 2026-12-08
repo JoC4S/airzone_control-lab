@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 1.9.1-lab.15 - Eco-Adapt state labels and temperature unit name
+
+### Fixed
+
+- The Eco-Adapt sensor maps the internal values `off`, `manual`, `a`, `a_p` and `a_pp` to the visible states Off, Manual, Eco, Eco+ and Eco++.
+- The Eco-Adapt sensor is named `Eco-Adapt mode`.
+- The `units` sensor is named `Temperature unit`; its state continues to report °C or °F.
+
+
 ## 1.9.1-lab.14 - Fix Eco-Adapt transport write gate
 
 ### Fixed
