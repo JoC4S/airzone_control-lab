@@ -117,7 +117,7 @@ Fields:
 - **Host**: IP address of the Airzone Webserver/Aidoo device.
 - **Port**: usually `3000`.
 
-The integration tries to detect the correct API prefix automatically. If detection fails, it lets you choose a prefix manually.
+This branch uses HTTP only on port 3000 and the fixed `/api/v1` prefix. It does not probe alternative prefixes or use HTTPS.
 
 Devices announced on the network may appear automatically in Home Assistant through Zeroconf. For HTTPS connections, keep TLS verification enabled whenever the device certificate allows it.
 
