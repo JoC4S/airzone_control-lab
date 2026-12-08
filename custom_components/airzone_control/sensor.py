@@ -1561,7 +1561,6 @@ class GenericZoneValueSensor(_BaseZoneSensor):
         state_class: SensorStateClass | None = None,
     ) -> None:
         super().__init__(coordinator, system_id, zone_id, uid_suffix, uid_suffix)
-        self._attr_name = None
         self._fallback_name = name
         self._keys = keys
         self._cast = cast
