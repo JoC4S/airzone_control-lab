@@ -13,6 +13,22 @@
       }
     },
     "select": {
+      "heat_stage": {
+        "name": "Berokuntza-etapa",
+        "state": {
+          "air": "Airea",
+          "radiant": "Erradiatzailea",
+          "combined": "Konbinatua"
+        }
+      },
+      "cold_stage": {
+        "name": "Hozte-etapa",
+        "state": {
+          "air": "Airea",
+          "radiant": "Erradiatzailea",
+          "combined": "Konbinatua"
+        }
+      },
       "mode": {
         "name": "Modua"
       },
