@@ -28,6 +28,8 @@ from .write_policy import (
     validate_zone_power_response,
     validate_zone_mode_response,
     validate_zone_speed_response,
+    validate_zone_sleep_request,
+    validate_zone_sleep_response,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -187,6 +189,24 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     }
                     request_body = validate_zone_mode_request(method, path, body, allowed_codes)
                     write_type = "mode"
+                elif isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "on", "sleep"}):
+                    system_candidate = body.get("systemID")
+                    zone_candidate = body.get("zoneID")
+                    try:
+                        candidate_zone = self.get_zone(int(system_candidate), int(zone_candidate))
+                    except (TypeError, ValueError):
+                        candidate_zone = None
+                    if candidate_zone is None:
+                        raise AirzoneWritePolicyError("The requested Airzone zone is not present in the last HVAC read")
+                    try:
+                        current_on = int(candidate_zone.get("on"))
+                        requested_on = int(body.get("on"))
+                    except (TypeError, ValueError):
+                        raise AirzoneWritePolicyError("Sleep write requires the current zone on state")
+                    if current_on not in (0, 1) or requested_on != current_on:
+                        raise AirzoneWritePolicyError("Sleep write must preserve the zone's current on state")
+                    request_body = validate_zone_sleep_request(method, path, body)
+                    write_type = "sleep"
                 elif isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "on", "speed"}):
                     system_candidate = body.get("systemID")
                     zone_candidate = body.get("zoneID")
@@ -201,7 +221,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     )
                     write_type = "speed"
                 else:
-                    raise AirzoneWritePolicyError("Only one-zone setpoint, on/off, advertised mode or advertised speed writes are permitted")
+                    raise AirzoneWritePolicyError("Only one-zone setpoint, on/off, advertised mode, advertised speed or Sleep writes are permitted")
             except AirzoneWritePolicyError as err:
                 raise HomeAssistantError(str(err)) from err
 
@@ -218,7 +238,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     raise HomeAssistantError(str(err)) from err
         else:
             raise HomeAssistantError(
-                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power, mode and fan speed PUTs"
+                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power, mode, fan speed and Sleep PUTs"
             )
 
         self._request_number += 1
@@ -1168,6 +1188,38 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         result = await self._put_json("/hvac", payload)
         try:
             validate_zone_speed_response(result, system_id, zone_id, speed)
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
+        if request_refresh:
+            await self.async_request_refresh()
+        return result
+
+    async def async_set_zone_sleep(
+        self,
+        system_id: int,
+        zone_id: int,
+        sleep: int,
+        *,
+        request_refresh: bool = True,
+    ) -> dict | list | None:
+        """Set a zone Sleep timeout without changing its current on/off state."""
+        zone = self.get_zone(system_id, zone_id)
+        if zone is None:
+            raise HomeAssistantError("The requested Airzone zone is not present in the last HVAC read")
+        try:
+            current_on = int(zone.get("on"))
+        except (TypeError, ValueError) as err:
+            raise HomeAssistantError("The current zone on state is unavailable; Sleep was not sent") from err
+        if current_on not in (0, 1):
+            raise HomeAssistantError("The current zone on state is invalid; Sleep was not sent")
+
+        payload = validate_zone_sleep_request(
+            "PUT", "/hvac",
+            {"systemID": system_id, "zoneID": zone_id, "on": current_on, "sleep": sleep},
+        )
+        result = await self._put_json("/hvac", payload)
+        try:
+            validate_zone_sleep_response(result, system_id, zone_id, current_on, sleep)
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
