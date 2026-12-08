@@ -2,6 +2,16 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.9 - Control Sleep por zona
+
+### Añadido
+
+- Selector Sleep individual en todas las zonas que exponen el campo `sleep`.
+- Opciones permitidas: apagado, 30, 60 y 90 minutos.
+- Escritura estrictamente limitada a `systemID`, `zoneID`, `on` y `sleep`.
+- El valor de `on` se toma del último estado recibido y debe coincidir con el estado actual de la zona; la operación no solicita encenderla ni apagarla.
+- Validación de la zona y confirmación de los campos `sleep` y `on` en la respuesta del WebServer.
+
 ## 1.9.1 - 2026-09-15
 
 ### Añadido
