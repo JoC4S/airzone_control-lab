@@ -692,7 +692,7 @@ def _build_zone_sensors(coord: AirzoneCoordinator, sid: int, zid: int) -> List[S
     if has("sleep"):
         entities.append(GenericZoneValueSensor(coord, sid, zid, "Sleep", "sleep", ("sleep",), cast=int))
     if has("aq_quality"):
-        entities.append(GenericZoneValueSensor(coord, sid, zid, "Air quality", "aq_quality", ("aq_quality",), cast=int))
+        entities.append(ZoneAirQualitySensor(coord, sid, zid))
     if has("acs_temp", "tankTemp", "tank_temp"):
         entities.append(GenericZoneValueSensor(coord, sid, zid, "DHW temperature", "acs_temp", ("acs_temp", "tankTemp", "tank_temp"), unit=UnitOfTemperature.CELSIUS, cast=float, device_class="temperature", state_class=SensorStateClass.MEASUREMENT))
     if has("acs_setpoint", "tank_setpoint", "tankSetpoint"):
@@ -767,6 +767,28 @@ class ZoneFloorDemandSensor(_BaseZoneSensor):
             return int(v)
         except Exception:
             return None
+
+
+class ZoneAirQualitySensor(_BaseZoneSensor):
+    """Textual CAI state; only the observed code 1 is translated for now."""
+
+    _STATE_LABELS = {
+        1: "Bueno",
+    }
+
+    def __init__(self, coordinator, sid, zid) -> None:
+        super().__init__(coordinator, sid, zid, "aq_quality", "aq_quality")
+
+    @property
+    def native_value(self) -> Optional[str]:
+        value = self._zone().get("aq_quality")
+        if value is None:
+            return None
+        try:
+            code = int(value)
+        except (TypeError, ValueError):
+            return str(value)
+        return self._STATE_LABELS.get(code, str(code))
 
 
 class ZoneErrorsSensor(_BaseZoneSensor):
