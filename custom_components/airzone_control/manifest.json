@@ -3,7 +3,7 @@
   "name": "Airzone Control Lab (setpoint, power, mode, fan speed, Sleep and control stages)",
   "documentation": "https://github.com/JoC4S/airzone_control-lab",
   "issue_tracker": "https://github.com/JoC4S/airzone_control-lab/issues",
-  "version": "1.9.1-lab.11",
+  "version": "1.9.1-lab.12",
   "requirements": [],
   "codeowners": [
     "@tecnoyfoto"
