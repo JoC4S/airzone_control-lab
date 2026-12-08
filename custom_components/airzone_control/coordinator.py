@@ -162,7 +162,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         body: dict | None = None,
         timeout: int = 10,
     ) -> dict | list | None:
-        """Send only the HVAC read poll or one-zone setpoint write."""
+        """Send the fixed HVAC read poll or a strictly allow-listed one-zone write."""
         if params:
             raise HomeAssistantError("The laboratory profile does not permit query parameters")
 
@@ -247,9 +247,28 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                         allowed_zone_stages(candidate_zone, stage_field),
                     )
                     write_type = stage_field
+                elif isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "eco_adapt"}):
+                    system_candidate = body.get("systemID")
+                    zone_candidate = body.get("zoneID")
+                    try:
+                        candidate_zone = self.get_zone(int(system_candidate), int(zone_candidate))
+                    except (TypeError, ValueError):
+                        candidate_zone = None
+                    if candidate_zone is None:
+                        raise AirzoneWritePolicyError("The requested Airzone zone is not present in the last HVAC read")
+                    if "eco_adapt" not in candidate_zone:
+                        raise AirzoneWritePolicyError("The requested zone does not expose Eco-Adapt")
+                    try:
+                        current_on = int(candidate_zone.get("on"))
+                    except (TypeError, ValueError):
+                        raise AirzoneWritePolicyError("Eco-Adapt write requires the current zone power state")
+                    if current_on not in (0, 1):
+                        raise AirzoneWritePolicyError("Eco-Adapt write requires a valid current zone power state")
+                    request_body = validate_zone_eco_adapt_request(method, path, body)
+                    write_type = "eco_adapt"
                 else:
                     raise AirzoneWritePolicyError(
-                        "Only one-zone setpoint, power, advertised mode, speed, Sleep or heating/cooling stage writes are permitted"
+                        "Only one-zone setpoint, power, advertised mode, speed, Sleep, heating/cooling stage or Eco-Adapt writes are permitted"
                     )
             except AirzoneWritePolicyError as err:
                 raise HomeAssistantError(str(err)) from err
@@ -267,7 +286,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     raise HomeAssistantError(str(err)) from err
         else:
             raise HomeAssistantError(
-                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power, mode, fan speed, Sleep and stage PUTs"
+                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power, mode, fan speed, Sleep, stage and Eco-Adapt PUTs"
             )
 
         self._request_number += 1
