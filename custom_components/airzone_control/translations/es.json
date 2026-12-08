@@ -268,7 +268,7 @@
         "name": "Cobertura"
       },
       "sleep": {
-        "name": "Temporizador de reposo"
+        "name": "Temporizador Sleep"
       },
       "aq_quality": {
         "name": "Calidad del aire"
