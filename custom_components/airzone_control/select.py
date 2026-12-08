@@ -31,23 +31,6 @@ VENT_OPTIONS: dict[int, str] = {
 }
 
 
-async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities
-) -> None:
-    data = hass.data.get(DOMAIN, {})
-    coord: AirzoneCoordinator | None = None
-    if isinstance(data, dict):
-        bundle = data.get(entry.entry_id)
-        if isinstance(bundle, dict):
-            coord = bundle.get("coordinator")
-    if not isinstance(coord, AirzoneCoordinator):
-        # compat legacy
-        if isinstance(data, AirzoneCoordinator):
-            coord = data
-    if not isinstance(coord, AirzoneCoordinator):
-        _LOGGER.warning("AirzoneCoordinator not found; aborting select setup.")
-        return
-
 def _migrate_sleep_entity_ids(hass: HomeAssistant, coord: AirzoneCoordinator) -> None:
     """Rename only untouched legacy Sleep entity IDs to include their function."""
     registry = er.async_get(hass)
@@ -63,8 +46,8 @@ def _migrate_sleep_entity_ids(hass: HomeAssistant, coord: AirzoneCoordinator) ->
         if old_entity_id is None:
             continue
 
-        entry = registry.async_get(old_entity_id)
-        if entry is None or entry.name is not None:
+        registry_entry = registry.async_get(old_entity_id)
+        if registry_entry is None or registry_entry.name is not None:
             # Preserve IDs that the user has already renamed in the UI.
             continue
 
@@ -74,7 +57,8 @@ def _migrate_sleep_entity_ids(hass: HomeAssistant, coord: AirzoneCoordinator) ->
             # Do not alter IDs that have already been customized.
             continue
 
-        new_entity_id = f"select.{slugify(f'{zone_name} sleep_mode')}"
+        new_object_id = slugify(f"{zone_name} sleep_mode")
+        new_entity_id = f"select.{new_object_id}"
         if new_entity_id == old_entity_id or registry.async_get(new_entity_id):
             continue
 
@@ -98,10 +82,25 @@ def _migrate_sleep_entity_ids(hass: HomeAssistant, coord: AirzoneCoordinator) ->
             )
 
 
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities
+) -> None:
+    data = hass.data.get(DOMAIN, {})
+    coord: AirzoneCoordinator | None = None
+    if isinstance(data, dict):
+        bundle = data.get(entry.entry_id)
+        if isinstance(bundle, dict):
+            coord = bundle.get("coordinator")
+    if not isinstance(coord, AirzoneCoordinator):
+        # compat legacy
+        if isinstance(data, AirzoneCoordinator):
+            coord = data
+    if not isinstance(coord, AirzoneCoordinator):
+        _LOGGER.warning("AirzoneCoordinator not found; aborting select setup.")
+        return
+
     # The local lab coordinator keeps the generic read_only flag enabled.
-    # Its dedicated fan-speed writer is nevertheless allow-listed, so expose
-    # only that selector in the local profile. Other selectors remain hidden
-    # until their corresponding write paths are explicitly enabled.
+    # Its dedicated speed and Sleep writers are individually allow-listed.
     _migrate_sleep_entity_ids(hass, coord)
     read_only = bool(getattr(coord, "read_only", False))
     entities: List[SelectEntity] = []
@@ -112,7 +111,7 @@ def _migrate_sleep_entity_ids(hass: HomeAssistant, coord: AirzoneCoordinator) ->
         for sid in system_ids:
             entities.append(GlobalModeSelect(coord, sid))
 
-    # VELOCIDAD por ZONA (habilitada de forma controlada en el perfil local)
+    # VELOCIDAD y SLEEP por ZONA
     for (sid, zid), z in (coord.data or {}).items():
         if not read_only and ("mode" in z or isinstance(z.get("modes"), list)):
             entities.append(ZoneModeSelect(coord, sid, zid))
@@ -143,7 +142,7 @@ def _migrate_sleep_entity_ids(hass: HomeAssistant, coord: AirzoneCoordinator) ->
             if isinstance(z.get("slats_h_values"), list) and z.get("slats_h_values"):
                 entities.append(ZoneFieldSelect(coord, sid, zid, name="Horizontal slats", unique_suffix="slats_horizontal", field="slats_horizontal", values_key="slats_h_values"))
             if isinstance(z.get("slats_vswing_values"), list) and z.get("slats_vswing_values"):
-                entities.append(ZoneFieldSelect(coord, sid, zid, name="Vertical swing", unique_suffix="slats_vswing", field="slats_vswing", values_key="slats_vswing_values"))
+                entities.append(ZoneFieldSelect(coord, sid, zid, name="Vertical swing", unique_suffix="slats_vswing", field="slats_vertical", values_key="slats_vswing_values"))
             if isinstance(z.get("slats_hswing_values"), list) and z.get("slats_hswing_values"):
                 entities.append(ZoneFieldSelect(coord, sid, zid, name="Horizontal swing", unique_suffix="slats_hswing", field="slats_hswing", values_key="slats_hswing_values"))
             if isinstance(z.get("erv_mode_values"), list) and z.get("erv_mode_values"):
