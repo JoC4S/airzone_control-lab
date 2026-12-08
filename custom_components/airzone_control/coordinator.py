@@ -36,6 +36,9 @@ from .write_policy import (
     validate_zone_eco_adapt_request,
     validate_zone_eco_adapt_write_response,
     validate_zone_eco_adapt_response,
+    validate_zone_antifreeze_request,
+    validate_zone_antifreeze_write_response,
+    validate_zone_antifreeze_response,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -295,9 +298,28 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                         raise AirzoneWritePolicyError("Eco-Adapt write requires a valid current zone power state")
                     request_body = validate_zone_eco_adapt_request(method, path, body)
                     write_type = "eco_adapt"
+                elif isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "antifreeze"}):
+                    system_candidate = body.get("systemID")
+                    zone_candidate = body.get("zoneID")
+                    try:
+                        candidate_zone = self.get_zone(int(system_candidate), int(zone_candidate))
+                    except (TypeError, ValueError):
+                        candidate_zone = None
+                    if candidate_zone is None:
+                        raise AirzoneWritePolicyError("The requested Airzone zone is not present in the last HVAC read")
+                    if "antifreeze" not in candidate_zone:
+                        raise AirzoneWritePolicyError("The requested zone does not expose Antifreeze")
+                    try:
+                        current_on = int(candidate_zone.get("on"))
+                    except (TypeError, ValueError):
+                        raise AirzoneWritePolicyError("Antifreeze write requires the current zone power state")
+                    if current_on not in (0, 1):
+                        raise AirzoneWritePolicyError("Antifreeze write requires a valid current zone power state")
+                    request_body = validate_zone_antifreeze_request(method, path, body)
+                    write_type = "antifreeze"
                 else:
                     raise AirzoneWritePolicyError(
-                        "Only one-zone setpoint, power, advertised mode, speed, Sleep, heating/cooling stage or Eco-Adapt writes are permitted"
+                        "Only one-zone setpoint, power, advertised mode, speed, Sleep, heating/cooling stage, Eco-Adapt or Antifreeze writes are permitted"
                     )
             except AirzoneWritePolicyError as err:
                 raise HomeAssistantError(str(err)) from err
@@ -1444,6 +1466,74 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(
                 f"Airzone acknowledged Eco-Adapt, but the subsequent HVAC readback did not confirm it: {err}"
+            ) from err
+        return result
+
+    async def async_set_zone_antifreeze(
+        self,
+        system_id: int,
+        zone_id: int,
+        antifreeze: bool | int,
+    ) -> dict | list | None:
+        """Toggle Antifreeze for one zone and verify it through a fresh HVAC read."""
+        zone = self.get_zone(system_id, zone_id)
+        if zone is None:
+            raise HomeAssistantError(
+                "The requested Airzone zone is not present in the last HVAC read"
+            )
+        if "antifreeze" not in zone:
+            raise HomeAssistantError(
+                "This zone does not expose Antifreeze; no write was sent"
+            )
+        try:
+            current_on = int(zone.get("on"))
+        except (TypeError, ValueError) as err:
+            raise HomeAssistantError(
+                "The current zone power state is unavailable; Antifreeze was not sent"
+            ) from err
+        if current_on not in (0, 1):
+            raise HomeAssistantError(
+                "The current zone power state is invalid; Antifreeze was not sent"
+            )
+
+        try:
+            payload = validate_zone_antifreeze_request(
+                "PUT",
+                "/hvac",
+                {
+                    "systemID": system_id,
+                    "zoneID": zone_id,
+                    "antifreeze": antifreeze,
+                },
+            )
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
+
+        result = await self._put_json("/hvac", payload)
+        try:
+            validate_zone_antifreeze_write_response(result)
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
+
+        try:
+            await self.async_request_refresh()
+        except Exception as err:
+            raise HomeAssistantError(
+                "Airzone acknowledged the Antifreeze write, but the subsequent HVAC readback failed"
+            ) from err
+
+        updated_zone = self.get_zone(system_id, zone_id)
+        try:
+            validate_zone_antifreeze_response(
+                updated_zone,
+                system_id,
+                zone_id,
+                payload["antifreeze"],
+                current_on,
+            )
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(
+                f"Airzone acknowledged Antifreeze, but the subsequent HVAC readback did not confirm it: {err}"
             ) from err
         return result
 
