@@ -8,6 +8,7 @@ from typing import Any
 
 _SETPOINT_KEYS = frozenset({"systemID", "zoneID", "setpoint"})
 _POWER_KEYS = frozenset({"systemID", "zoneID", "on"})
+_MODE_KEYS = frozenset({"systemID", "zoneID", "on", "mode"})
 
 
 class AirzoneWritePolicyError(ValueError):
@@ -95,6 +96,77 @@ def validate_zone_power_request(
         body["zoneID"],
         body["on"],
     )
+
+def build_zone_mode_payload(
+    system_id: int,
+    zone_id: int,
+    mode: int,
+) -> dict[str, int]:
+    """Build a one-zone mode selection with power enabled."""
+    if isinstance(system_id, bool) or not isinstance(system_id, int) or system_id <= 0:
+        raise AirzoneWritePolicyError("systemID must be a positive integer")
+    if isinstance(zone_id, bool) or not isinstance(zone_id, int) or zone_id <= 0:
+        raise AirzoneWritePolicyError("zoneID must be a positive integer")
+    if isinstance(mode, bool) or not isinstance(mode, int) or mode not in (2, 3, 4, 5, 7):
+        raise AirzoneWritePolicyError("mode must be a supported Airzone mode code")
+    return {"systemID": system_id, "zoneID": zone_id, "on": 1, "mode": mode}
+
+
+def validate_zone_mode_request(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+    allowed_modes: set[int] | frozenset[int],
+) -> dict[str, int]:
+    """Allow only an advertised mode for one zone, with on=1."""
+    if method.upper() != "PUT" or path != "/hvac":
+        raise AirzoneWritePolicyError("Only PUT /hvac is permitted for laboratory writes")
+    if not isinstance(body, dict) or frozenset(body) != _MODE_KEYS:
+        raise AirzoneWritePolicyError("Only systemID, zoneID, on and mode are permitted in a mode write")
+    if isinstance(body["on"], bool):
+        on_value = int(body["on"])
+    elif isinstance(body["on"], int):
+        on_value = body["on"]
+    else:
+        raise AirzoneWritePolicyError("on must be exactly 1 for a mode change")
+    if on_value != 1:
+        raise AirzoneWritePolicyError("A mode change must enable the zone with on=1")
+    payload = build_zone_mode_payload(body["systemID"], body["zoneID"], body["mode"])
+    if payload["mode"] not in allowed_modes:
+        raise AirzoneWritePolicyError("The requested mode is not advertised as supported for this zone")
+    return payload
+
+
+def validate_zone_mode_response(
+    response: Any,
+    system_id: int,
+    zone_id: int,
+    mode: int,
+) -> None:
+    """Require Airzone to confirm the target zone, mode and enabled state."""
+    if not isinstance(response, dict):
+        raise AirzoneWritePolicyError("Airzone returned no JSON object for the mode write")
+    errors = response.get("errors")
+    if errors:
+        raise AirzoneWritePolicyError(f"Airzone reported a write error: {errors}")
+    data = response.get("data")
+    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+        raise AirzoneWritePolicyError("Airzone response does not contain HVAC data")
+    zone_data = data[0]
+    try:
+        response_system_id = int(zone_data["systemID"])
+        response_zone_id = int(zone_data["zoneID"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise AirzoneWritePolicyError("Airzone response does not identify the updated zone") from err
+    if response_system_id != system_id or response_zone_id != zone_id:
+        raise AirzoneWritePolicyError("Airzone response refers to a different zone")
+    try:
+        response_on = int(zone_data["on"])
+        response_mode = int(zone_data["mode"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise AirzoneWritePolicyError("Airzone response does not confirm the requested mode and power state") from err
+    if response_on != 1 or response_mode != mode:
+        raise AirzoneWritePolicyError(f"Airzone response confirms on={response_on}, mode={response_mode}; expected on=1, mode={mode}")
 
 def validate_zone_setpoint_limits(zone: dict[str, Any], setpoint: float) -> None:
     """Apply the same default min/max bounds exposed by the zone climate entity."""
