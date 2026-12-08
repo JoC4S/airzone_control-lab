@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 1.9.1-lab.13 - Per-zone Eco-Adapt selector
+
+### Added
+
+- Independent Eco-Adapt selector for each zone where the Local API exposes `eco_adapt`.
+- Options: Off, Manual, Eco, Eco+ and Eco++.
+- Write via `PUT /api/v1/hvac` with the exact fields `systemID`, `zoneID` and `eco_adapt`.
+- The operation does not send `on` and does not modify the HVAC mode or control stage.
+- After the PUT acknowledgement, a fresh HVAC read verifies the applied value and unchanged zone power state.
+- Accepted values are restricted to `off`, `manual`, `a`, `a_p` and `a_pp`.
+
+### Validation pending
+
+- Eco-Adapt write support is based on community reports of the Local API and must be tested against a real WebServer.
+- The write is not automatically repeated if the subsequent readback does not confirm the requested value.
+
+
 ## 1.9.1-lab.12 - Stage acknowledgement and entity names
 
 ### Fixed
