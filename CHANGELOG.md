@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 1.9.1-lab.12 - Stage acknowledgement and entity names
+
+### Fixed
+
+- Support for Airzone's documented lowercase field names: `heatstage`, `coldstage`, `heatstages` and `coldstages`, while retaining compatibility with camelCase variants seen in some payloads.
+- Stage selectors now use translated names, `Heating stage` and `Cooling stage`, instead of displaying only the zone name.
+- The Sleep value sensor now uses the translated label `Sleep timer`.
+- Stage confirmation no longer depends on the immediate PUT response containing one fixed data structure. After the acknowledgement, a fresh HVAC POST read verifies the applied stage and unchanged `on` state.
+- If the readback does not confirm the requested change, Home Assistant reports that verification failed; the PUT is not automatically repeated.
+
+### Validation pending
+
+- The correction must be tested against the real WebServer before stage writes can be considered validated.
+
 ## 1.9.1-lab.11 - Per-zone control stages
 
 ### Added
