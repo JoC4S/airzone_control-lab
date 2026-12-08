@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import DOMAIN, DEFAULT_HOST, DEFAULT_PORT, DEFAULT_SCAN_INTERVAL
 from .airzone_http import AirzoneHttpClient, AirzoneHttpError
 from .api_modes import allowed_hvac_modes_for_zone, HVAC_TO_API_MODE
+from .write_policy import allowed_zone_speeds
 from .write_policy import (
     AirzoneWritePolicyError,
     build_zone_setpoint_payload,
@@ -21,10 +22,12 @@ from .write_policy import (
     validate_zone_setpoint_request,
     validate_zone_power_request,
     validate_zone_mode_request,
+    validate_zone_speed_request,
     validate_zone_setpoint_limits,
     validate_zone_setpoint_response,
     validate_zone_power_response,
     validate_zone_mode_response,
+    validate_zone_speed_response,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -184,8 +187,21 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     }
                     request_body = validate_zone_mode_request(method, path, body, allowed_codes)
                     write_type = "mode"
+                elif isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "on", "speed"}):
+                    system_candidate = body.get("systemID")
+                    zone_candidate = body.get("zoneID")
+                    try:
+                        candidate_zone = self.get_zone(int(system_candidate), int(zone_candidate))
+                    except (TypeError, ValueError):
+                        candidate_zone = None
+                    if candidate_zone is None:
+                        raise AirzoneWritePolicyError("The requested Airzone zone is not present in the last HVAC read")
+                    request_body = validate_zone_speed_request(
+                        method, path, body, allowed_zone_speeds(candidate_zone)
+                    )
+                    write_type = "speed"
                 else:
-                    raise AirzoneWritePolicyError("Only one-zone setpoint, on/off or advertised mode writes are permitted")
+                    raise AirzoneWritePolicyError("Only one-zone setpoint, on/off, advertised mode or advertised speed writes are permitted")
             except AirzoneWritePolicyError as err:
                 raise HomeAssistantError(str(err)) from err
 
@@ -202,7 +218,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     raise HomeAssistantError(str(err)) from err
         else:
             raise HomeAssistantError(
-                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power and mode PUTs"
+                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power, mode and fan speed PUTs"
             )
 
         self._request_number += 1
@@ -1126,6 +1142,32 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         result = await self._put_json("/hvac", payload)
         try:
             validate_zone_mode_response(result, system_id, zone_id, mode)
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
+        if request_refresh:
+            await self.async_request_refresh()
+        return result
+
+    async def async_set_zone_speed(
+        self,
+        system_id: int,
+        zone_id: int,
+        speed: int,
+        *,
+        request_refresh: bool = True,
+    ) -> dict | list | None:
+        """Change only an advertised fan speed for one zone."""
+        zone = self.get_zone(system_id, zone_id)
+        if zone is None:
+            raise HomeAssistantError("The requested Airzone zone is not present in the last HVAC read")
+        payload = validate_zone_speed_request(
+            "PUT", "/hvac",
+            {"systemID": system_id, "zoneID": zone_id, "on": 1, "speed": speed},
+            allowed_zone_speeds(zone),
+        )
+        result = await self._put_json("/hvac", payload)
+        try:
+            validate_zone_speed_response(result, system_id, zone_id, speed)
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
