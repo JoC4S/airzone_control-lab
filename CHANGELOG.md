@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 1.9.1-lab.17 - Per-zone Antifreeze control
+
+### Added
+
+- Independent "Antifreeze protection" switch for each zone that reports the `antifreeze` field.
+- The switch sends only `systemID`, `zoneID` and `antifreeze` (0/1) through `PUT /api/v1/hvac`.
+- After the acknowledgement, a fresh HVAC read verifies the requested state and confirms that the zone power state did not change.
+- In the experimental local profile, the Switch platform exposes only this control; other system switches remain disabled.
+
+### Validation pending
+
+- Antifreeze writes are implemented by a community openHAB binding, but `antifreeze` is absent from the PUT parameter table in the official Local API manual reviewed. Real WebServer validation is required before considering it confirmed.
+
+
 ## 1.9.1-lab.16 - Local IAQ polling and CAI state
 
 ### Added
