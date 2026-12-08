@@ -339,6 +339,9 @@
       }
     },
     "switch": {
+      "antifreeze": {
+        "name": "Protección antihielo"
+      },
       "acs_power": {
         "name": "Encendido ACS"
       },
