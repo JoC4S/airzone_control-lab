@@ -507,16 +507,29 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         items: list[dict] = []
         value_keys = (
             "iaq_index",
+            "iaq_index_text",
+            "iaq_text",
             "iaq_score",
+            "iaq_home",
+            "iaq_domestic",
+            "iaq_home_text",
+            "iaq_domestic_text",
+            "iaq_mode_vent",
+            "aqi_pm_category",
+            "aqi_pm_cat",
+            "aqi_pm_partial",
+            "air_quality_text",
+            "iaq_quality_text",
             "co2_value",
             "tvoc_value",
             "pm2_5_value",
             "pm25_value",
             "pm10_value",
             "pressure_value",
-            "air_quality_text",
-            "iaq_quality_text",
-            "iaq_mode_vent",
+            "abs_humidity_gm3",
+            "humidity_abs_gm3",
+            "humidex_master",
+            "humidex_master_pct",
         )
 
         def _norm(value: Any) -> dict | None:
