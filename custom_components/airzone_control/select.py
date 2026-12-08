@@ -46,19 +46,22 @@ async def async_setup_entry(
         _LOGGER.warning("AirzoneCoordinator not found; aborting select setup.")
         return
 
-    if getattr(coord, "read_only", False):
-        return
-
+    # The local lab coordinator keeps the generic read_only flag enabled.
+    # Its dedicated fan-speed writer is nevertheless allow-listed, so expose
+    # only that selector in the local profile. Other selectors remain hidden
+    # until their corresponding write paths are explicitly enabled.
+    read_only = bool(getattr(coord, "read_only", False))
     entities: List[SelectEntity] = []
 
-    # MODO GLOBAL por SISTEMA
-    system_ids = sorted({sid for (sid, _zid) in (coord.data or {}).keys()})
-    for sid in system_ids:
-        entities.append(GlobalModeSelect(coord, sid))
+    if not read_only:
+        # MODO GLOBAL por SISTEMA
+        system_ids = sorted({sid for (sid, _zid) in (coord.data or {}).keys()})
+        for sid in system_ids:
+            entities.append(GlobalModeSelect(coord, sid))
 
-    # MODO y VELOCIDAD por ZONA
+    # VELOCIDAD por ZONA (habilitada de forma controlada en el perfil local)
     for (sid, zid), z in (coord.data or {}).items():
-        if "mode" in z or isinstance(z.get("modes"), list):
+        if not read_only and ("mode" in z or isinstance(z.get("modes"), list)):
             entities.append(ZoneModeSelect(coord, sid, zid))
         try:
             has_speed_values = isinstance(z.get("speed_values"), list) and len(z.get("speed_values")) > 0
@@ -69,21 +72,22 @@ async def async_setup_entry(
         except Exception:
             pass
 
-        if isinstance(z.get("sleep_values"), list) and z.get("sleep_values"):
-            entities.append(ZoneFieldSelect(coord, sid, zid, name="Sleep", unique_suffix="sleep", field="sleep", values_key="sleep_values"))
-        if isinstance(z.get("slats_v_values"), list) and z.get("slats_v_values"):
-            entities.append(ZoneFieldSelect(coord, sid, zid, name="Vertical slats", unique_suffix="slats_vertical", field="slats_vertical", values_key="slats_v_values"))
-        if isinstance(z.get("slats_h_values"), list) and z.get("slats_h_values"):
-            entities.append(ZoneFieldSelect(coord, sid, zid, name="Horizontal slats", unique_suffix="slats_horizontal", field="slats_horizontal", values_key="slats_h_values"))
-        if isinstance(z.get("slats_vswing_values"), list) and z.get("slats_vswing_values"):
-            entities.append(ZoneFieldSelect(coord, sid, zid, name="Vertical swing", unique_suffix="slats_vswing", field="slats_vswing", values_key="slats_vswing_values"))
-        if isinstance(z.get("slats_hswing_values"), list) and z.get("slats_hswing_values"):
-            entities.append(ZoneFieldSelect(coord, sid, zid, name="Horizontal swing", unique_suffix="slats_hswing", field="slats_hswing", values_key="slats_hswing_values"))
-        if isinstance(z.get("erv_mode_values"), list) and z.get("erv_mode_values"):
-            entities.append(ZoneFieldSelect(coord, sid, zid, name="ERV mode", unique_suffix="erv_mode", field="erv_mode", values_key="erv_mode_values"))
+        if not read_only:
+            if isinstance(z.get("sleep_values"), list) and z.get("sleep_values"):
+                entities.append(ZoneFieldSelect(coord, sid, zid, name="Sleep", unique_suffix="sleep", field="sleep", values_key="sleep_values"))
+            if isinstance(z.get("slats_v_values"), list) and z.get("slats_v_values"):
+                entities.append(ZoneFieldSelect(coord, sid, zid, name="Vertical slats", unique_suffix="slats_vertical", field="slats_vertical", values_key="slats_v_values"))
+            if isinstance(z.get("slats_h_values"), list) and z.get("slats_h_values"):
+                entities.append(ZoneFieldSelect(coord, sid, zid, name="Horizontal slats", unique_suffix="slats_horizontal", field="slats_horizontal", values_key="slats_h_values"))
+            if isinstance(z.get("slats_vswing_values"), list) and z.get("slats_vswing_values"):
+                entities.append(ZoneFieldSelect(coord, sid, zid, name="Vertical swing", unique_suffix="slats_vswing", field="slats_vswing", values_key="slats_vswing_values"))
+            if isinstance(z.get("slats_hswing_values"), list) and z.get("slats_hswing_values"):
+                entities.append(ZoneFieldSelect(coord, sid, zid, name="Horizontal swing", unique_suffix="slats_hswing", field="slats_hswing", values_key="slats_hswing_values"))
+            if isinstance(z.get("erv_mode_values"), list) and z.get("erv_mode_values"):
+                entities.append(ZoneFieldSelect(coord, sid, zid, name="ERV mode", unique_suffix="erv_mode", field="erv_mode", values_key="erv_mode_values"))
 
-    # IAQ: Modo de ventilación
-    if isinstance(getattr(coord, "iaqs", None), dict):
+    # IAQ: se mantiene oculto en el perfil local de laboratorio.
+    if not read_only and isinstance(getattr(coord, "iaqs", None), dict):
         for (sid, iid), iaq in coord.iaqs.items():
             if "iaq_mode_vent" in iaq:
                 entities.append(IAQVentModeSelect(coord, sid, iid))
