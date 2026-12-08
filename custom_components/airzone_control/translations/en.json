@@ -323,7 +323,7 @@
         "name": "Open window"
       },
       "antifreeze": {
-        "name": "Antifreeze"
+        "name": "Antifreeze protection status"
       },
       "cloud_connected": {
         "name": "Cloud connected"
@@ -339,9 +339,6 @@
       }
     },
     "switch": {
-      "antifreeze": {
-        "name": "Antifreeze protection"
-      },
       "acs_power": {
         "name": "DHW power"
       },
