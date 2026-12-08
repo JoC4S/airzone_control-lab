@@ -1009,4 +1009,4 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         )
 
     async def async_close(self) -> None:
-        """The shared Home Assistant client session is owned by Home Assistant."""
+        """No persistent HTTP session is held by the lab transport."""
