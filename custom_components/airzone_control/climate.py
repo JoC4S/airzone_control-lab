@@ -277,11 +277,8 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         z = self._zone()
         if not z:
             return [HVACMode.OFF]
-        operating_mode = power_control_hvac_mode_for_zone(z)
-        if operating_mode is None:
-            return [HVACMode.OFF]
-        # Only OFF or the zone's already configured mode is selectable.
-        return [HVACMode.OFF, operating_mode]
+        # Expose only modes reported as supported by this zone's Local API data.
+        return allowed_hvac_modes_for_zone(z) or [HVACMode.OFF]
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -333,17 +330,25 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
                 )
             return
 
-        allowed_power_mode = power_control_hvac_mode_for_zone(z)
-        if hvac_mode != allowed_power_mode:
+        allowed_modes = allowed_hvac_modes_for_zone(z)
+        if hvac_mode not in allowed_modes:
             raise HomeAssistantError(
-                "The laboratory profile only permits OFF or the zone current mode"
+                "The requested HVAC mode is not advertised as supported for this zone"
             )
 
-        if not _zone_is_on(z):
-            await self.coordinator.async_set_zone_power(
-                self._system_id, self._zone_id, True
-            )
-
+        code = HVAC_TO_API_MODE.get(hvac_mode)
+        if code is None:
+            raise HomeAssistantError("The requested HVAC mode has no Airzone API mapping")
+        current_code = z.get("mode")
+        try:
+            is_same_mode = int(current_code) == code
+        except (TypeError, ValueError):
+            is_same_mode = False
+        if _zone_is_on(z) and is_same_mode:
+            return
+        await self.coordinator.async_set_zone_mode(
+            self._system_id, self._zone_id, code
+        )
     async def async_turn_on(self) -> None:
         z = self._zone()
         if z is None or power_control_hvac_mode_for_zone(z) is None:
