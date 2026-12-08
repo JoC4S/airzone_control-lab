@@ -134,8 +134,9 @@ class AirzoneHttpClient:
     def __init__(self) -> None:
         self.loop = asyncio.get_running_loop()
 
-    async def post_json(
+    async def request_json(
         self,
+        method: str,
         host: str,
         port: int,
         path: str,
@@ -143,12 +144,16 @@ class AirzoneHttpClient:
         *,
         timeout: int = 10,
     ) -> Any:
+        """Send one JSON request using the legacy aioairzone HTTP framing."""
+        method = method.upper()
+        if method not in {"POST", "PUT"}:
+            raise ValueError("Only POST and PUT are supported by the lab HTTP client")
         if not path.startswith("/"):
             raise ValueError("Airzone API path must start with '/'")
 
         body_bytes = json.dumps(body).encode("utf-8")
         headers = (
-            f"POST {path} HTTP/1.1\r\n"
+            f"{method} {path} HTTP/1.1\r\n"
             f"Host: {host}:{int(port)}\r\n"
             "User-Agent: aioairzone\r\n"
             "Accept: */*\r\n"
@@ -185,3 +190,29 @@ class AirzoneHttpClient:
         if response.status != 200:
             raise AirzoneHttpError(f"Airzone returned HTTP {response.status}")
         return response.json()
+
+    async def post_json(
+        self,
+        host: str,
+        port: int,
+        path: str,
+        body: dict[str, Any],
+        *,
+        timeout: int = 10,
+    ) -> Any:
+        return await self.request_json(
+            "POST", host, port, path, body, timeout=timeout
+        )
+
+    async def put_json(
+        self,
+        host: str,
+        port: int,
+        path: str,
+        body: dict[str, Any],
+        *,
+        timeout: int = 10,
+    ) -> Any:
+        return await self.request_json(
+            "PUT", host, port, path, body, timeout=timeout
+        )
