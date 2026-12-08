@@ -6,8 +6,10 @@ from typing import Dict, List, Optional
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
 
 from .const import DOMAIN
 from .coordinator import AirzoneCoordinator
@@ -46,10 +48,61 @@ async def async_setup_entry(
         _LOGGER.warning("AirzoneCoordinator not found; aborting select setup.")
         return
 
+def _migrate_sleep_entity_ids(hass: HomeAssistant, coord: AirzoneCoordinator) -> None:
+    """Rename only untouched legacy Sleep entity IDs to include their function."""
+    registry = er.async_get(hass)
+
+    for (system_id, zone_id), zone in (coord.data or {}).items():
+        if "sleep" not in zone:
+            continue
+
+        unique_id = coord.scoped_unique_id(
+            f"{DOMAIN}_zone_{system_id}_{zone_id}_sleep"
+        )
+        old_entity_id = registry.async_get_entity_id("select", DOMAIN, unique_id)
+        if old_entity_id is None:
+            continue
+
+        entry = registry.async_get(old_entity_id)
+        if entry is None or entry.name is not None:
+            # Preserve IDs that the user has already renamed in the UI.
+            continue
+
+        zone_name = zone.get("name") or f"Zona {system_id}/{zone_id}"
+        legacy_entity_id = f"select.{slugify(zone_name)}"
+        if old_entity_id != legacy_entity_id:
+            # Do not alter IDs that have already been customized.
+            continue
+
+        new_entity_id = f"select.{slugify(f'{zone_name} sleep_mode')}"
+        if new_entity_id == old_entity_id or registry.async_get(new_entity_id):
+            continue
+
+        try:
+            registry.async_update_entity(
+                old_entity_id,
+                new_entity_id=new_entity_id,
+            )
+            _LOGGER.debug(
+                "Renamed Sleep entity for zone %s/%s: %s -> %s",
+                system_id,
+                zone_id,
+                old_entity_id,
+                new_entity_id,
+            )
+        except ValueError:
+            _LOGGER.warning(
+                "Could not rename Sleep entity %s to %s",
+                old_entity_id,
+                new_entity_id,
+            )
+
+
     # The local lab coordinator keeps the generic read_only flag enabled.
     # Its dedicated fan-speed writer is nevertheless allow-listed, so expose
     # only that selector in the local profile. Other selectors remain hidden
     # until their corresponding write paths are explicitly enabled.
+    _migrate_sleep_entity_ids(hass, coord)
     read_only = bool(getattr(coord, "read_only", False))
     entities: List[SelectEntity] = []
 
@@ -553,8 +606,13 @@ class ZoneFieldSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
         self._values_key = values_key
         self._default_values = list(default_values or [])
         self._labels = dict(labels or {})
-        self._attr_translation_key = unique_suffix
-        self._attr_name = None
+        if field == "sleep":
+            # Use the same device + function naming convention as fan speed.
+            self._attr_has_entity_name = True
+            self._attr_translation_key = "sleep_mode"
+        else:
+            self._attr_translation_key = unique_suffix
+            self._attr_name = None
         self._fallback_name = name
         self._attr_unique_id = coordinator.scoped_unique_id(f"{DOMAIN}_zone_{self._sid}_{self._zid}_{unique_suffix}")
 
