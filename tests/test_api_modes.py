@@ -78,6 +78,19 @@ class PowerControlModeTests(unittest.TestCase):
             HVACMode.HEAT,
         )
 
+    def test_supported_modes_are_returned_for_a_zone(self) -> None:
+        self.assertEqual(
+            MODULE.allowed_hvac_modes_for_zone(
+                {"modes": [2, 3, 4], "mode": 3, "on": 1}
+            ),
+            [HVACMode.OFF, HVACMode.COOL, HVACMode.HEAT, HVACMode.FAN_ONLY],
+        )
+
+    def test_missing_mode_list_does_not_invent_alternative_modes(self) -> None:
+        self.assertEqual(
+            MODULE.allowed_hvac_modes_for_zone({"mode": 3, "on": 1}),
+            [HVACMode.OFF, HVACMode.HEAT],
+        )
     def test_off_zone_retains_last_reported_mode(self) -> None:
         self.assertEqual(
             power_control_hvac_mode_for_zone(
