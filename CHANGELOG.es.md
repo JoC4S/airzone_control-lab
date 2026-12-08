@@ -2,6 +2,24 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.16 - Lectura local de IAQ y estado CAI
+
+### Añadido
+
+- Lectura de sondas IAQ locales mediante `GET /api/v1/iaq`, con los parámetros numéricos `systemid` e `iaqsensorid`.
+- El sondeo se limita al endpoint IAQ y a identificadores positivos; no habilita GET genérico ni escrituras IAQ.
+- Se consultan los identificadores de sonda declarados por `num_airqsensors`. Si el Webserver no publica ese recuento, se prueba únicamente el identificador de sonda 1.
+- Se admiten respuestas IAQ en formato `data`, `systems`, lista o registro directo.
+
+### Corregido
+
+- El sensor de zona `aq_quality` muestra `Bueno` cuando el valor recibido es `1`. Los demás códigos se mantienen como valor numérico hasta verificar su correspondencia.
+
+### Validación pendiente
+
+- La lectura IAQ debe probarse con el Webserver real. La ruta y los parámetros se basan en ejemplos comunitarios de la Local API; no se da por confirmada la compatibilidad con todos los firmwares.
+
+
 ## 1.9.1-lab.15 - Traducción de estados Eco-Adapt y unidad de temperatura
 
 ### Corregido
