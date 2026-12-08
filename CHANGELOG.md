@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 1.9.1-lab.10 - Sleep entity naming
+
+### Fixed
+
+- The Sleep selector now uses the translatable entity name `Sleep mode`.
+- Home Assistant combines the zone name and function, generating IDs such as `select.zone_name_sleep_mode`.
+- Existing integration-generated IDs are migrated automatically only when they have not been customized and the target ID is available.
+- The internal unique ID and Sleep write behavior remain unchanged.
+
 ## 1.9.1-lab.9 - Per-zone Sleep control
 
 ### Added
