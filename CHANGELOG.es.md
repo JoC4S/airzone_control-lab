@@ -2,6 +2,20 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.12 - Confirmación de etapas y nombres de entidades
+
+### Corregido
+
+- Compatibilidad con los nombres documentados por Airzone en minúsculas: `heatstage`, `coldstage`, `heatstages` y `coldstages`, manteniendo compatibilidad con los nombres camelCase observados en algunos payloads.
+- El selector de etapas utiliza los nombres traducidos `Etapa de calor` y `Etapa de frío`, en lugar de mostrar únicamente el nombre de la zona.
+- El sensor del valor Sleep utiliza la etiqueta `Temporizador Sleep`.
+- La confirmación de una etapa ya no depende de que la respuesta inmediata del PUT contenga una estructura concreta. Tras el acuse de recibo, se realiza una nueva lectura POST de HVAC y se comprueba la etapa aplicada y la conservación del estado `on`.
+- Si la lectura posterior no confirma el cambio, Home Assistant informa de que no se ha podido verificar la escritura; no se repite automáticamente el PUT.
+
+### Validación pendiente
+
+- La corrección debe probarse en el WebServer real antes de considerar validada la escritura de etapas.
+
 ## 1.9.1-lab.11 - Etapas de control por zona
 
 ### Añadido
