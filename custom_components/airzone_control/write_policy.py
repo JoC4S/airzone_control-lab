@@ -677,3 +677,101 @@ def validate_zone_eco_adapt_response(
         raise AirzoneWritePolicyError(
             f"The HVAC readback confirms eco_adapt={response_value}; expected {expected_value}"
         )
+
+
+def build_zone_antifreeze_payload(
+    system_id: int,
+    zone_id: int,
+    antifreeze: bool | int,
+) -> dict[str, int]:
+    """Build a one-zone Antifreeze write without touching power or HVAC mode."""
+    if isinstance(system_id, bool) or not isinstance(system_id, int) or system_id <= 0:
+        raise AirzoneWritePolicyError("systemID must be a positive integer")
+    if isinstance(zone_id, bool) or not isinstance(zone_id, int) or zone_id <= 0:
+        raise AirzoneWritePolicyError("zoneID must be a positive integer")
+
+    if isinstance(antifreeze, bool):
+        value = int(antifreeze)
+    elif isinstance(antifreeze, int) and antifreeze in (0, 1):
+        value = antifreeze
+    else:
+        raise AirzoneWritePolicyError("antifreeze must be exactly 0 or 1")
+
+    return {"systemID": system_id, "zoneID": zone_id, "antifreeze": value}
+
+
+def validate_zone_antifreeze_request(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> dict[str, int]:
+    """Allow only an exact Antifreeze PUT for one zone."""
+    if method.upper() != "PUT" or path != "/hvac":
+        raise AirzoneWritePolicyError(
+            "Only PUT /hvac is permitted for laboratory writes"
+        )
+    expected_keys = frozenset({"systemID", "zoneID", "antifreeze"})
+    if not isinstance(body, dict) or frozenset(body) != expected_keys:
+        raise AirzoneWritePolicyError(
+            "Only systemID, zoneID and antifreeze are permitted in an Antifreeze write"
+        )
+    return build_zone_antifreeze_payload(
+        body["systemID"], body["zoneID"], body["antifreeze"]
+    )
+
+
+def validate_zone_antifreeze_write_response(response: Any) -> None:
+    """Check the immediate PUT acknowledgement for an explicit Airzone error."""
+    if not isinstance(response, dict):
+        raise AirzoneWritePolicyError(
+            "Airzone returned no JSON object for the Antifreeze write"
+        )
+    errors = response.get("errors")
+    if errors:
+        raise AirzoneWritePolicyError(
+            f"Airzone reported an Antifreeze write error: {errors}"
+        )
+
+
+def validate_zone_antifreeze_response(
+    zone_data: Any,
+    system_id: int,
+    zone_id: int,
+    antifreeze: int,
+    expected_on: int,
+) -> None:
+    """Verify Antifreeze and unchanged power through a fresh HVAC readback."""
+    if expected_on not in (0, 1):
+        raise AirzoneWritePolicyError("The previous zone power state is invalid")
+    if antifreeze not in (0, 1):
+        raise AirzoneWritePolicyError("The requested Antifreeze state is invalid")
+    if not isinstance(zone_data, dict):
+        raise AirzoneWritePolicyError(
+            "The HVAC readback does not contain a zone object"
+        )
+    try:
+        response_system_id = int(zone_data["systemID"])
+        response_zone_id = int(zone_data["zoneID"])
+        response_on = int(zone_data["on"])
+        response_antifreeze = int(zone_data["antifreeze"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise AirzoneWritePolicyError(
+            "The HVAC readback does not identify the zone or confirm Antifreeze and power"
+        ) from err
+
+    if response_system_id != system_id or response_zone_id != zone_id:
+        raise AirzoneWritePolicyError(
+            "The HVAC readback refers to a different zone"
+        )
+    if response_on != expected_on:
+        raise AirzoneWritePolicyError(
+            f"The HVAC readback changed on from {expected_on} to {response_on}"
+        )
+    if response_antifreeze not in (0, 1):
+        raise AirzoneWritePolicyError(
+            "The HVAC readback returned an invalid Antifreeze state"
+        )
+    if response_antifreeze != antifreeze:
+        raise AirzoneWritePolicyError(
+            f"The HVAC readback confirms antifreeze={response_antifreeze}; expected {antifreeze}"
+        )
