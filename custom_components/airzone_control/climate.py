@@ -187,6 +187,8 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
         self._attr_supported_features = (
             ClimateEntityFeature.TARGET_TEMPERATURE
+            | ClimateEntityFeature.TURN_ON
+            | ClimateEntityFeature.TURN_OFF
             if getattr(coordinator, "allow_zone_setpoint_writes", False)
             else ClimateEntityFeature(0)
         )
@@ -337,17 +339,17 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
         )
 
     async def async_turn_on(self) -> None:
-        await self.coordinator.async_set_zone_params(
+        await self.coordinator.async_set_zone_power(
             self._system_id,
             self._zone_id,
-            on=1,
+            True,
         )
 
     async def async_turn_off(self) -> None:
-        await self.coordinator.async_set_zone_params(
+        await self.coordinator.async_set_zone_power(
             self._system_id,
             self._zone_id,
-            on=0,
+            False,
         )
 
 
