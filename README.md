@@ -69,11 +69,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-1. Open **HACS -> Integrations**.
-2. Open the three-dot menu and choose **Custom repositories**.
-3. Add `https://github.com/tecnoyfoto/airzone_control` as an **Integration**.
-4. Install **Airzone Control**.
-5. Restart Home Assistant.
+**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch. The default branch remains `master`, so adding this repository to HACS now will not install this variant. To test it, copy the `custom_components/airzone_control` directory from the experimental branch.
 
 ### Manual
 
@@ -88,6 +84,7 @@ config/
       config_flow.py
       const.py
       coordinator.py
+      airzone_http.py
       coordinator_cloud.py
       climate.py
       sensor.py
@@ -119,14 +116,7 @@ Fields:
 
 This branch uses HTTP only on port 3000 and the fixed `/api/v1` prefix. It does not probe alternative prefixes or use HTTPS.
 
-Devices announced on the network may appear automatically in Home Assistant through Zeroconf. For HTTPS connections, keep TLS verification enabled whenever the device certificate allows it.
-
-Quick checks:
-
-```text
-http://<IP>:3000/api/v1/webserver
-http://<IP>:3000/api/v1/version
-```
+Network discovery uses one probe request to the WebServer endpoint. Cyclic data polling uses a single POST request to HVAC.
 
 ### Cloud API
 
