@@ -13,6 +13,22 @@
       }
     },
     "select": {
+      "heat_stage": {
+        "name": "Etapa de calefacció",
+        "state": {
+          "air": "Aire",
+          "radiant": "Radiant",
+          "combined": "Combinat"
+        }
+      },
+      "cold_stage": {
+        "name": "Etapa de refrigeració",
+        "state": {
+          "air": "Aire",
+          "radiant": "Radiant",
+          "combined": "Combinat"
+        }
+      },
       "mode": {
         "name": "Mode"
       },
