@@ -142,7 +142,7 @@ async def async_setup_entry(
             if isinstance(z.get("slats_h_values"), list) and z.get("slats_h_values"):
                 entities.append(ZoneFieldSelect(coord, sid, zid, name="Horizontal slats", unique_suffix="slats_horizontal", field="slats_horizontal", values_key="slats_h_values"))
             if isinstance(z.get("slats_vswing_values"), list) and z.get("slats_vswing_values"):
-                entities.append(ZoneFieldSelect(coord, sid, zid, name="Vertical swing", unique_suffix="slats_vswing", field="slats_vertical", values_key="slats_vswing_values"))
+                entities.append(ZoneFieldSelect(coord, sid, zid, name="Vertical swing", unique_suffix="slats_vswing", field="slats_vswing", values_key="slats_vswing_values"))
             if isinstance(z.get("slats_hswing_values"), list) and z.get("slats_hswing_values"):
                 entities.append(ZoneFieldSelect(coord, sid, zid, name="Horizontal swing", unique_suffix="slats_hswing", field="slats_hswing", values_key="slats_hswing_values"))
             if isinstance(z.get("erv_mode_values"), list) and z.get("erv_mode_values"):
