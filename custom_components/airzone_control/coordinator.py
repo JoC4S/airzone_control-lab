@@ -13,7 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import DOMAIN, DEFAULT_HOST, DEFAULT_PORT, DEFAULT_SCAN_INTERVAL
 from .airzone_http import AirzoneHttpClient, AirzoneHttpError
 from .api_modes import allowed_hvac_modes_for_zone, HVAC_TO_API_MODE
-from .write_policy import allowed_zone_speeds
+from .write_policy import allowed_zone_speeds, allowed_zone_stages
 from .write_policy import (
     AirzoneWritePolicyError,
     build_zone_setpoint_payload,
@@ -30,6 +30,8 @@ from .write_policy import (
     validate_zone_speed_response,
     validate_zone_sleep_request,
     validate_zone_sleep_response,
+    validate_zone_stage_request,
+    validate_zone_stage_response,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -220,8 +222,31 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                         method, path, body, allowed_zone_speeds(candidate_zone)
                     )
                     write_type = "speed"
+                elif isinstance(body, dict) and (
+                    frozenset(body) == frozenset({"systemID", "zoneID", "heatstage"})
+                    or frozenset(body) == frozenset({"systemID", "zoneID", "coldstage"})
+                ):
+                    stage_field = "heatstage" if "heatstage" in body else "coldstage"
+                    system_candidate = body.get("systemID")
+                    zone_candidate = body.get("zoneID")
+                    try:
+                        candidate_zone = self.get_zone(int(system_candidate), int(zone_candidate))
+                    except (TypeError, ValueError):
+                        candidate_zone = None
+                    if candidate_zone is None:
+                        raise AirzoneWritePolicyError("The requested Airzone zone is not present in the last HVAC read")
+                    request_body = validate_zone_stage_request(
+                        method,
+                        path,
+                        body,
+                        stage_field,
+                        allowed_zone_stages(candidate_zone, stage_field),
+                    )
+                    write_type = stage_field
                 else:
-                    raise AirzoneWritePolicyError("Only one-zone setpoint, on/off, advertised mode, advertised speed or Sleep writes are permitted")
+                    raise AirzoneWritePolicyError(
+                        "Only one-zone setpoint, power, advertised mode, speed, Sleep or heating/cooling stage writes are permitted"
+                    )
             except AirzoneWritePolicyError as err:
                 raise HomeAssistantError(str(err)) from err
 
@@ -238,7 +263,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     raise HomeAssistantError(str(err)) from err
         else:
             raise HomeAssistantError(
-                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power, mode, fan speed and Sleep PUTs"
+                "The laboratory profile permits only the HVAC read poll and strictly limited one-zone setpoint, power, mode, fan speed, Sleep and stage PUTs"
             )
 
         self._request_number += 1
@@ -1188,6 +1213,50 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         result = await self._put_json("/hvac", payload)
         try:
             validate_zone_speed_response(result, system_id, zone_id, speed)
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
+        if request_refresh:
+            await self.async_request_refresh()
+        return result
+
+    async def async_set_zone_stage(
+        self,
+        system_id: int,
+        zone_id: int,
+        *,
+        stage_field: str,
+        stage: int,
+        request_refresh: bool = True,
+    ) -> dict | list | None:
+        """Set a heating or cooling stage for exactly one zone.
+
+        The payload contains only systemID, zoneID and the requested stage
+        field; the current zone power state must remain unchanged.
+        """
+        if stage_field not in ("heatstage", "coldstage"):
+            raise HomeAssistantError("Only heatstage or coldstage may be changed")
+        zone = self.get_zone(system_id, zone_id)
+        if zone is None:
+            raise HomeAssistantError("The requested Airzone zone is not present in the last HVAC read")
+        try:
+            current_on = int(zone.get("on"))
+        except (TypeError, ValueError) as err:
+            raise HomeAssistantError("The current zone power state is unavailable; stage was not sent") from err
+        if current_on not in (0, 1):
+            raise HomeAssistantError("The current zone power state is invalid; stage was not sent")
+
+        payload = validate_zone_stage_request(
+            "PUT",
+            "/hvac",
+            {"systemID": system_id, "zoneID": zone_id, stage_field: stage},
+            stage_field,
+            allowed_zone_stages(zone, stage_field),
+        )
+        result = await self._put_json("/hvac", payload)
+        try:
+            validate_zone_stage_response(
+                result, system_id, zone_id, stage_field, stage, current_on
+            )
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
