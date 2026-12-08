@@ -889,14 +889,26 @@ class ZoneOpenWindowCompatibilitySensor(_BaseZoneSensor):
             return None
 
 
+_ECO_ADAPT_SENSOR_LABELS = {
+    "off": "Apagado",
+    "manual": "Manual",
+    "a": "Eco",
+    "a_p": "Eco+",
+    "a_pp": "Eco++",
+}
+
+
 class ZoneEcoAdaptSensor(_BaseZoneSensor):
     def __init__(self, coordinator, sid, zid) -> None:
         super().__init__(coordinator, sid, zid, "eco_adapt", "eco_adapt")
 
     @property
     def native_value(self) -> Optional[str]:
-        v = self._zone().get("eco_adapt")
-        return str(v) if v is not None else None
+        value = self._zone().get("eco_adapt")
+        if value is None:
+            return None
+        raw = str(value).strip()
+        return _ECO_ADAPT_SENSOR_LABELS.get(raw.lower(), raw)
 
 
 class ZoneUnitsSensor(_BaseZoneSensor):
