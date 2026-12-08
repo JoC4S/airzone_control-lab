@@ -106,10 +106,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     if not isinstance(coord, AirzoneCoordinator):
         return
 
+    entities: list[SwitchEntity] = []
     if getattr(coord, "read_only", False):
+        # The local laboratory profile exposes only its dedicated,
+        # exact-field Antifreeze writer on the Switch platform.
+        for (sid, zid), zone in (coord.data or {}).items():
+            if "antifreeze" in zone:
+                entities.append(ZoneAntifreezeSwitch(coord, sid, zid))
+        async_add_entities(entities)
         return
 
-    entities: list[SwitchEntity] = []
     for sid in sorted({sid for (sid, _) in (coord.data or {}).keys()}):
         entities.append(SystemOnOffSwitch(coord, sid))
         # ECO si lo soporta
@@ -146,6 +152,61 @@ class _SystemBase(CoordinatorEntity[AirzoneCoordinator], SwitchEntity):
             name=f"Sistema {self._sid}",
             manufacturer="Airzone",
             model="HVAC System",
+        )
+
+
+class ZoneAntifreezeSwitch(CoordinatorEntity[AirzoneCoordinator], SwitchEntity):
+    """Per-zone Antifreeze control; the coordinator applies a strict one-field PUT."""
+
+    _attr_should_poll = False
+    _attr_has_entity_name = True
+    _attr_name = None
+    _attr_translation_key = "antifreeze"
+    _attr_icon = "mdi:snowflake-thermometer"
+
+    def __init__(
+        self,
+        coordinator: AirzoneCoordinator,
+        system_id: int,
+        zone_id: int,
+    ) -> None:
+        super().__init__(coordinator)
+        self._sid = int(system_id)
+        self._zid = int(zone_id)
+        self._attr_unique_id = coordinator.scoped_unique_id(
+            f"{DOMAIN}_zone_{self._sid}_{self._zid}_antifreeze_switch"
+        )
+
+    def _zone(self) -> dict:
+        return self.coordinator.get_zone(self._sid, self._zid) or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and "antifreeze" in self._zone()
+
+    @property
+    def is_on(self) -> bool:
+        value = _as_bool(self._zone().get("antifreeze"))
+        return value is True
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        zone = self._zone()
+        return DeviceInfo(
+            identifiers={(DOMAIN, self.coordinator.scoped_device_identifier(f"{self._sid}-{self._zid}"))},
+            name=zone.get("name") or f"Zona {self._sid}/{self._zid}",
+            manufacturer="Airzone",
+            model=zone.get("cloud_device_type") or ("Cloud zone" if zone.get("cloud_device_id") else "Local API zone"),
+        )
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self.coordinator.async_set_zone_antifreeze(
+            self._sid, self._zid, True
+        )
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self.coordinator.async_set_zone_antifreeze(
+            self._sid, self._zid, False
         )
 
 
