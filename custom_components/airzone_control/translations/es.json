@@ -288,6 +288,12 @@
       },
       "acs_setpoint": {
         "name": "Consigna ACS"
+      },
+      "eco_adapt": {
+        "name": "Modo Eco-Adapt"
+      },
+      "units": {
+        "name": "Unidad de temperatura"
       }
     },
     "sensor.airzone_system_id": "ID del sistema",
