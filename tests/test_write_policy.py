@@ -32,6 +32,9 @@ validate_zone_setpoint_response = MODULE.validate_zone_setpoint_response
 validate_zone_power_response = MODULE.validate_zone_power_response
 validate_zone_mode_response = MODULE.validate_zone_mode_response
 validate_zone_speed_response = MODULE.validate_zone_speed_response
+build_zone_sleep_payload = MODULE.build_zone_sleep_payload
+validate_zone_sleep_request = MODULE.validate_zone_sleep_request
+validate_zone_sleep_response = MODULE.validate_zone_sleep_response
 
 
 class AirzoneWritePolicyTests(unittest.TestCase):
@@ -146,6 +149,67 @@ class AirzoneWritePolicyTests(unittest.TestCase):
             validate_zone_mode_response(
                 {"data": [{"systemID": 1, "zoneID": 2, "on": 1, "mode": 2}]},
                 1, 2, 3,
+            )
+
+    def test_sleep_write_accepts_only_documented_values_and_preserves_power(self) -> None:
+        for on in (0, 1):
+            for sleep in (0, 30, 60, 90):
+                with self.subTest(on=on, sleep=sleep):
+                    payload = validate_zone_sleep_request(
+                        "PUT",
+                        "/hvac",
+                        {"systemID": 1, "zoneID": 2, "on": on, "sleep": sleep},
+                    )
+                    self.assertEqual(
+                        payload,
+                        {"systemID": 1, "zoneID": 2, "on": on, "sleep": sleep},
+                    )
+
+    def test_sleep_write_rejects_unsupported_values(self) -> None:
+        for sleep in (15, 45, 120, -1, True, "30"):
+            with self.subTest(sleep=sleep):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    build_zone_sleep_payload(1, 2, 1, sleep)
+
+    def test_sleep_write_rejects_invalid_power_state(self) -> None:
+        for on in (2, -1, 1.0, "1", None):
+            with self.subTest(on=on):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    build_zone_sleep_payload(1, 2, on, 30)
+
+    def test_sleep_write_rejects_extra_fields_and_wrong_method(self) -> None:
+        body = {"systemID": 1, "zoneID": 2, "on": 0, "sleep": 30}
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_sleep_request("POST", "/hvac", body)
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_sleep_request("PUT", "/iaq", body)
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_sleep_request("PUT", "/hvac", {**body, "speed": 2})
+
+    def test_sleep_write_response_confirms_target_sleep_and_unchanged_power(self) -> None:
+        for on in (0, 1):
+            with self.subTest(on=on):
+                validate_zone_sleep_response(
+                    {"data": [{"systemID": 1, "zoneID": 2, "on": on, "sleep": 60}]},
+                    1, 2, on, 60,
+                )
+
+    def test_sleep_write_response_rejects_wrong_zone_or_values(self) -> None:
+        invalid_responses = (
+            {"data": [{"systemID": 1, "zoneID": 3, "on": 1, "sleep": 30}]},
+            {"data": [{"systemID": 1, "zoneID": 2, "on": 0, "sleep": 30}]},
+            {"data": [{"systemID": 1, "zoneID": 2, "on": 1, "sleep": 60}]},
+        )
+        for response in invalid_responses:
+            with self.subTest(response=response):
+                with self.assertRaises(AirzoneWritePolicyError):
+                    validate_zone_sleep_response(response, 1, 2, 1, 30)
+
+    def test_sleep_write_response_rejects_api_errors(self) -> None:
+        with self.assertRaises(AirzoneWritePolicyError):
+            validate_zone_sleep_response(
+                {"errors": [{"error": "invalid sleep"}]},
+                1, 2, 1, 30,
             )
 
     def test_allowed_zone_speeds_use_explicit_values(self) -> None:
