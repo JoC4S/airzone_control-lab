@@ -15,9 +15,12 @@ from .airzone_http import AirzoneHttpClient, AirzoneHttpError
 from .write_policy import (
     AirzoneWritePolicyError,
     build_zone_setpoint_payload,
+    build_zone_power_payload,
     validate_zone_setpoint_request,
+    validate_zone_power_request,
     validate_zone_setpoint_limits,
     validate_zone_setpoint_response,
+    validate_zone_power_response,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -155,7 +158,14 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             request_body = body
         elif method == "PUT":
             try:
-                request_body = validate_zone_setpoint_request(method, path, body)
+                if isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "setpoint"}):
+                    request_body = validate_zone_setpoint_request(method, path, body)
+                    write_type = "setpoint"
+                elif isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "on"}):
+                    request_body = validate_zone_power_request(method, path, body)
+                    write_type = "power"
+                else:
+                    raise AirzoneWritePolicyError("Only one-zone setpoint or on/off writes are permitted")
             except AirzoneWritePolicyError as err:
                 raise HomeAssistantError(str(err)) from err
 
@@ -165,12 +175,15 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             if zone is None:
                 raise HomeAssistantError("The requested Airzone zone is not present in the last HVAC read")
 
-            try:
-                validate_zone_setpoint_limits(zone, float(request_body["setpoint"]))
-            except AirzoneWritePolicyError as err:
-                raise HomeAssistantError(str(err)) from err
+            if write_type == "setpoint":
+                try:
+                    validate_zone_setpoint_limits(zone, float(request_body["setpoint"]))
+                except AirzoneWritePolicyError as err:
+                    raise HomeAssistantError(str(err)) from err
         else:
-            raise HomeAssistantError("The laboratory profile permits only the HVAC read poll and setpoint PUT")
+            raise HomeAssistantError(
+                "The laboratory profile permits only the HVAC read poll, one-zone setpoint and on/off PUT"
+            )
 
         self._request_number += 1
         request_number = self._request_number
@@ -197,7 +210,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     err,
                 )
                 if method == "PUT":
-                    raise HomeAssistantError(f"Airzone setpoint write failed: {err}") from err
+                    raise HomeAssistantError(f"Airzone write failed: {err}") from err
                 return None
 
         elapsed = time.monotonic() - started
@@ -1043,6 +1056,25 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         result = await self._put_json("/hvac", payload)
         try:
             validate_zone_setpoint_response(result, system_id, zone_id)
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(str(err)) from err
+        if request_refresh:
+            await self.async_request_refresh()
+        return result
+
+    async def async_set_zone_power(
+        self,
+        system_id: int,
+        zone_id: int,
+        on: bool,
+        *,
+        request_refresh: bool = True,
+    ) -> dict | list | None:
+        """Write only the on/off state of one existing zone."""
+        payload = build_zone_power_payload(system_id, zone_id, on)
+        result = await self._put_json("/hvac", payload)
+        try:
+            validate_zone_power_response(result, system_id, zone_id, on)
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
