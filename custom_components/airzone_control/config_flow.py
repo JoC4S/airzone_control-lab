@@ -36,10 +36,8 @@ from .const import (
     CONF_HOST,
     CONF_PASSWORD,
     CONF_PORT,
-    CONF_REGISTER_INTEGRATION_DRIVER,
     CONF_SCAN_INTERVAL,
     CONF_USER_ID,
-    CONF_VERIFY_SSL,
     DEFAULT_CLOUD_BASE_URL,
     DEFAULT_CLOUD_EXCLUDE_IAQ_NAMES,
     DEFAULT_CLOUD_INCLUDE_BOUND_IAQS,
@@ -49,9 +47,7 @@ from .const import (
     DEFAULT_CLOUD_PROFILE,
     DEFAULT_HOST,
     DEFAULT_PORT,
-    DEFAULT_REGISTER_INTEGRATION_DRIVER,
     DEFAULT_SCAN_INTERVAL,
-    DEFAULT_VERIFY_SSL,
     DOMAIN,
 )
 from .coordinator import AirzoneCoordinator
@@ -87,11 +83,9 @@ async def _probe_one(
     host: str,
     port: int,
     prefix: str,
-    *,
-    verify_ssl: bool = DEFAULT_VERIFY_SSL,
 ) -> bool:
     """Comprueba una única ruta Local API mediante el transporte compatible."""
-    del hass, verify_ssl
+    del hass
     pref = _normalize_prefix(prefix)
     if pref != "/api/v1":
         return False
@@ -114,20 +108,11 @@ async def _autodetect_prefix(
     hass: HomeAssistant,
     host: str,
     port: int,
-    *,
-    verify_ssl: bool = DEFAULT_VERIFY_SSL,
 ) -> str | None:
-    """Devuelve el primer prefijo que responde o None si ninguno responde."""
+    """Comprueba únicamente el prefijo Local API v1 conocido."""
     for pref in CANDIDATE_PREFIXES:
-        ok = await _probe_one(
-            hass,
-            host,
-            port,
-            pref,
-            verify_ssl=verify_ssl,
-        )
-        if ok:
-            return _normalize_prefix(pref)
+        if await _probe_one(hass, host, port, pref):
+            return pref
     return None
 
 
@@ -374,7 +359,6 @@ class AirzoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._host: str = ""
         self._port: int = DEFAULT_PORT
         self._prefix: str | None = None
-        self._verify_ssl = DEFAULT_VERIFY_SSL
         self._email: str = ""
         self._cloud_data: dict[str, Any] = {}
         self._cloud_options: dict[str, Any] = {}
@@ -435,7 +419,6 @@ class AirzoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self.hass,
                 self._host,
                 self._port,
-                verify_ssl=self._verify_ssl,
             )
             if prefix is None:
                 errors["base"] = "cannot_connect"
@@ -451,10 +434,6 @@ class AirzoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     options={
                         CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
                         CONF_GROUPS: [],
-                        CONF_VERIFY_SSL: DEFAULT_VERIFY_SSL,
-                        CONF_REGISTER_INTEGRATION_DRIVER: (
-                            DEFAULT_REGISTER_INTEGRATION_DRIVER
-                        ),
                     },
                 )
 
@@ -471,7 +450,6 @@ class AirzoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             host = (user_input.get(CONF_HOST) or "").strip()
             port = int(user_input.get(CONF_PORT) or DEFAULT_PORT)
-            verify_ssl = bool(user_input.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL))
 
             if not host:
                 errors["base"] = "no_host"
@@ -480,12 +458,10 @@ class AirzoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self.hass,
                     host,
                     port,
-                    verify_ssl=verify_ssl,
                 )
                 if prefix is None:
                     self._host = host
                     self._port = port
-                    self._verify_ssl = verify_ssl
                     return await self.async_step_prefix()
 
                 self._host = host
@@ -505,8 +481,6 @@ class AirzoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 options = {
                     CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
                     CONF_GROUPS: [],
-                    CONF_VERIFY_SSL: verify_ssl,
-                    CONF_REGISTER_INTEGRATION_DRIVER: DEFAULT_REGISTER_INTEGRATION_DRIVER,
                 }
 
                 return self.async_create_entry(
@@ -519,7 +493,6 @@ class AirzoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             {
                 vol.Required(CONF_HOST, default=DEFAULT_HOST): str,
                 vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(int, vol.Range(min=1, max=65535)),
-                vol.Optional(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): cv.boolean,
             }
         )
         return self.async_show_form(step_id="local", data_schema=schema, errors=errors)
@@ -737,7 +710,6 @@ class AirzoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._host,
                 self._port,
                 pref,
-                verify_ssl=self._verify_ssl,
             )
             if not ok:
                 errors["base"] = "cannot_connect"
@@ -756,8 +728,6 @@ class AirzoneConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 options = {
                     CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
                     CONF_GROUPS: [],
-                    CONF_VERIFY_SSL: self._verify_ssl,
-                    CONF_REGISTER_INTEGRATION_DRIVER: DEFAULT_REGISTER_INTEGRATION_DRIVER,
                 }
                 return self.async_create_entry(
                     title=f"Airzone ({self._host})",
@@ -818,10 +788,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         port: int,
         prefix: str,
         *,
-        verify_ssl: bool = DEFAULT_VERIFY_SSL,
     ) -> dict[str, str]:
         """Lee el mapa de zonas con una sola petición HTTP POST."""
-        del verify_ssl
         pref = _normalize_prefix(prefix)
         if pref != "/api/v1":
             return {}
@@ -858,17 +826,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         host = self._entry.data.get(CONF_HOST, DEFAULT_HOST)
         port = self._entry.data.get(CONF_PORT, DEFAULT_PORT)
         prefix = self._entry.data.get("api_prefix")
-        verify_ssl = self._entry.options.get(
-            CONF_VERIFY_SSL,
-            DEFAULT_VERIFY_SSL,
-        )
 
         if prefix is not None:
             zones = await self._fetch_zones_once(
                 host,
                 port,
                 prefix,
-                verify_ssl=verify_ssl,
             )
 
         if not zones:
@@ -876,14 +839,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 self.hass,
                 host,
                 port,
-                verify_ssl=verify_ssl,
             )
             if detected is not None:
                 zones = await self._fetch_zones_once(
                     host,
                     port,
                     detected,
-                    verify_ssl=verify_ssl,
                 )
 
         if not zones:
@@ -921,14 +882,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         default_scan = DEFAULT_CLOUD_SCAN_INTERVAL if is_cloud else DEFAULT_SCAN_INTERVAL
         min_scan = 15 if is_cloud else 60
         current_scan = self._entry.options.get(CONF_SCAN_INTERVAL, default_scan)
-        current_verify_ssl = self._entry.options.get(
-            CONF_VERIFY_SSL,
-            DEFAULT_VERIFY_SSL,
-        )
-        current_register_driver = self._entry.options.get(
-            CONF_REGISTER_INTEGRATION_DRIVER,
-            DEFAULT_REGISTER_INTEGRATION_DRIVER,
-        )
         current_groups = self._entry.options.get(CONF_GROUPS, []) or []
         current_cloud_profile = _infer_cloud_profile(dict(self._entry.options), dict(self._entry.data))
         current_cloud_categories = self._entry.options.get(
@@ -1044,14 +997,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         else:
                             options[CONF_CLOUD_INCLUDE_DEVICE_IDS] = list(DEFAULT_CLOUD_INCLUDE_DEVICE_IDS)
                 else:
-                    options[CONF_VERIFY_SSL] = bool(
-                        user_input.get(CONF_VERIFY_SSL, current_verify_ssl)
-                    )
-                    options[CONF_REGISTER_INTEGRATION_DRIVER] = bool(
-                        user_input.get(
-                            CONF_REGISTER_INTEGRATION_DRIVER,
-                            current_register_driver,
-                        )
                     )
                 return self.async_create_entry(title="", data=options)
 
@@ -1117,18 +1062,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     )
                 ] = cv.multi_select(cloud_device_options)
         else:
-            schema_dict[
-                vol.Optional(
-                    CONF_VERIFY_SSL,
-                    default=bool(current_verify_ssl),
-                )
-            ] = cv.boolean
-            schema_dict[
-                vol.Optional(
-                    CONF_REGISTER_INTEGRATION_DRIVER,
-                    default=bool(current_register_driver),
-                )
-            ] = cv.boolean
 
         if zones_map:
             for idx in range(1, MAX_GROUP_SLOTS + 1):
