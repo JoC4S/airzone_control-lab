@@ -72,9 +72,19 @@ async def async_setup_entry(
         except Exception:
             pass
 
+        if "sleep" in z:
+            entities.append(
+                ZoneFieldSelect(
+                    coord, sid, zid,
+                    name="Sleep",
+                    unique_suffix="sleep",
+                    field="sleep",
+                    default_values=[0, 30, 60, 90],
+                    labels={0: "off", 30: "30_min", 60: "60_min", 90: "90_min"},
+                )
+            )
+
         if not read_only:
-            if isinstance(z.get("sleep_values"), list) and z.get("sleep_values"):
-                entities.append(ZoneFieldSelect(coord, sid, zid, name="Sleep", unique_suffix="sleep", field="sleep", values_key="sleep_values"))
             if isinstance(z.get("slats_v_values"), list) and z.get("slats_v_values"):
                 entities.append(ZoneFieldSelect(coord, sid, zid, name="Vertical slats", unique_suffix="slats_vertical", field="slats_vertical", values_key="slats_v_values"))
             if isinstance(z.get("slats_h_values"), list) and z.get("slats_h_values"):
@@ -574,7 +584,11 @@ class ZoneFieldSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
             current_value = int(current)
         except Exception:
             current_value = None
-        if current_value is not None and current_value not in values:
+        if (
+            current_value is not None
+            and current_value not in values
+            and self._field != "sleep"
+        ):
             values.append(current_value)
 
         return values
@@ -617,6 +631,9 @@ class ZoneFieldSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
     async def async_select_option(self, option: str) -> None:
         value = self._value_for_option(str(option or "").strip())
         if value is None:
+            return
+        if self._field == "sleep":
+            await self.coordinator.async_set_zone_sleep(self._sid, self._zid, sleep=int(value))
             return
         await self.coordinator.async_set_zone_params(self._sid, self._zid, **{self._field: int(value)})
 
