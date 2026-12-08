@@ -31,6 +31,7 @@ from .write_policy import (
     validate_zone_sleep_request,
     validate_zone_sleep_response,
     validate_zone_stage_request,
+    validate_zone_stage_write_response,
     validate_zone_stage_response,
 )
 
@@ -336,6 +337,19 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             out["open_window"] = val
             out["window_external_source"] = val
 
+        # Airzone Local API documents lowercase stage keys. Keep canonical
+        # camel-case aliases as well because older WebServer payloads may use them.
+        for canonical, documented in (
+            ("heatStage", "heatstage"),
+            ("coldStage", "coldstage"),
+            ("heatStages", "heatstages"),
+            ("coldStages", "coldstages"),
+        ):
+            if canonical not in out and documented in out:
+                out[canonical] = out[documented]
+            if documented not in out and canonical in out:
+                out[documented] = out[canonical]
+
         # Tipos numéricos más usados
         for key in (
             "systemID",
@@ -348,6 +362,10 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             "coldStage",
             "heatStages",
             "coldStages",
+            "heatstage",
+            "coldstage",
+            "heatstages",
+            "coldstages",
             "units",
             "master_zoneID",
             "sleep",
@@ -1226,12 +1244,11 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         *,
         stage_field: str,
         stage: int,
-        request_refresh: bool = True,
     ) -> dict | list | None:
-        """Set a heating or cooling stage for exactly one zone.
+        """Set one zone's heating/cooling stage and verify it through a fresh HVAC read.
 
-        The payload contains only systemID, zoneID and the requested stage
-        field; the current zone power state must remain unchanged.
+        The PUT contains only systemID, zoneID and the stage field. A subsequent
+        POST /hvac readback confirms the requested stage and unchanged zone power.
         """
         if stage_field not in ("heatstage", "coldstage"):
             raise HomeAssistantError("Only heatstage or coldstage may be changed")
@@ -1254,13 +1271,23 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         )
         result = await self._put_json("/hvac", payload)
         try:
-            validate_zone_stage_response(
-                result, system_id, zone_id, stage_field, stage, current_on
-            )
+            validate_zone_stage_write_response(result)
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
-        if request_refresh:
-            await self.async_request_refresh()
+
+        # Airzone documents a successful PUT as returning system parameters,
+        # but the response shape does not guarantee a zone data[0] object.
+        # Verify the actual applied value with the normal, read-only HVAC poll.
+        await self.async_request_refresh()
+        updated_zone = self.get_zone(system_id, zone_id)
+        try:
+            validate_zone_stage_response(
+                updated_zone, system_id, zone_id, stage_field, stage, current_on
+            )
+        except AirzoneWritePolicyError as err:
+            raise HomeAssistantError(
+                f"Airzone accepted the stage request, but the subsequent HVAC readback did not confirm it: {err}"
+            ) from err
         return result
 
     async def async_set_zone_sleep(
