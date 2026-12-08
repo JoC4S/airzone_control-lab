@@ -643,9 +643,14 @@ class ZoneFieldSelect(CoordinatorEntity[AirzoneCoordinator], SelectEntity):
         self._default_values = list(default_values or [])
         self._labels = dict(labels or {})
         if field == "sleep":
-            # Use the same device + function naming convention as fan speed.
+            # Use a translated function name, combined with the zone name.
             self._attr_has_entity_name = True
             self._attr_translation_key = "sleep_mode"
+        elif field in ("heatStage", "coldStage"):
+            # Keep the stage's translated function name instead of falling
+            # back to the device name alone (e.g. "Comedor").
+            self._attr_has_entity_name = True
+            self._attr_translation_key = unique_suffix
         else:
             self._attr_translation_key = unique_suffix
             self._attr_name = None
