@@ -54,8 +54,8 @@
           "auto": "Automática"
         }
       },
-      "sleep": {
-        "name": "Temporizador Sleep",
+      "sleep_mode": {
+        "name": "Modo Sleep",
         "state": {
           "off": "Desactivado",
           "30_min": "30 minutos",
