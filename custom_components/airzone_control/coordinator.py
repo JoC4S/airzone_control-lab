@@ -12,6 +12,11 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import DOMAIN, DEFAULT_HOST, DEFAULT_PORT, DEFAULT_SCAN_INTERVAL
 from .airzone_http import AirzoneHttpClient, AirzoneHttpError
+from .write_policy import (
+    AirzoneWritePolicyError,
+    build_zone_setpoint_payload,
+    validate_zone_setpoint_request,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -113,6 +118,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         self.connection_type = "local"
         self.uid_scope = "local"
         self.read_only = True
+        self.allow_zone_setpoint_writes = True
 
     # ---------------- HTTP Local API conservador ----------------
     def scoped_unique_id(self, legacy_unique_id: str) -> str:
@@ -136,13 +142,40 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         body: dict | None = None,
         timeout: int = 10,
     ) -> dict | list | None:
-        """Ejecuta una única lectura POST por HTTP, sin fallback ni rutas alternativas."""
-        if method != "POST" or path != "/hvac":
-            raise HomeAssistantError(
-                "El perfil experimental solo permite POST /api/v1/hvac de lectura"
-            )
+        """Send only the HVAC read poll or one-zone setpoint write."""
         if params:
-            raise HomeAssistantError("El perfil experimental no admite parámetros GET")
+            raise HomeAssistantError("The laboratory profile does not permit query parameters")
+
+        request_body: dict[str, Any]
+        if method == "POST":
+            if path != "/hvac" or body != {"systemID": 0, "zoneID": 0}:
+                raise HomeAssistantError("Only the fixed HVAC read poll is permitted")
+            request_body = body
+        elif method == "PUT":
+            try:
+                request_body = validate_zone_setpoint_request(method, path, body)
+            except AirzoneWritePolicyError as err:
+                raise HomeAssistantError(str(err)) from err
+
+            system_id = int(request_body["systemID"])
+            zone_id = int(request_body["zoneID"])
+            zone = self.get_zone(system_id, zone_id)
+            if zone is None:
+                raise HomeAssistantError("The requested Airzone zone is not present in the last HVAC read")
+
+            try:
+                min_temp = float(zone.get("minTemp", zone.get("mintemp", 15)))
+                max_temp = float(zone.get("maxTemp", zone.get("maxtemp", 30)))
+            except (TypeError, ValueError) as err:
+                raise HomeAssistantError("The zone temperature limits are not valid") from err
+            requested_temp = float(request_body["setpoint"])
+            if not min_temp <= requested_temp <= max_temp:
+                raise HomeAssistantError(
+                    f"Setpoint {requested_temp:g} is outside the zone limits "
+                    f"{min_temp:g}–{max_temp:g}"
+                )
+        else:
+            raise HomeAssistantError("The laboratory profile permits only the HVAC read poll and setpoint PUT")
 
         self._request_number += 1
         request_number = self._request_number
@@ -150,29 +183,34 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
 
         async with self._request_lock:
             try:
-                payload = await self._http_client.post_json(
+                payload = await self._http_client.request_json(
+                    method,
                     self._host,
                     self._port,
                     f"{self._prefix}{path}",
-                    body or {},
+                    request_body,
                     timeout=timeout,
                 )
             except AirzoneHttpError as err:
                 elapsed = time.monotonic() - started
                 _LOGGER.warning(
-                    "Airzone lab request #%s POST %s failed after %.3fs: %s",
+                    "Airzone lab request #%s %s %s failed after %.3fs: %s",
                     request_number,
+                    method,
                     path,
                     elapsed,
                     err,
                 )
+                if method == "PUT":
+                    raise HomeAssistantError(f"Airzone setpoint write failed: {err}") from err
                 return None
 
         elapsed = time.monotonic() - started
         self.transport_scheme = "http"
         _LOGGER.debug(
-            "Airzone lab request #%s POST %s completed in %.3fs",
+            "Airzone lab request #%s %s %s completed in %.3fs",
             request_number,
+            method,
             path,
             elapsed,
         )
@@ -185,7 +223,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         return await self._request_json("POST", path, body=body)
 
     async def _put_json(self, path: str, body: dict) -> dict | list | None:
-        raise HomeAssistantError("Las escrituras están deshabilitadas en el perfil experimental")
+        return await self._request_json("PUT", path, body=body)
 
     # ---------------- Normalizadores ----------------
 
@@ -992,10 +1030,25 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         request_refresh: bool = True,
         **kwargs,
     ) -> dict | None:
-        """Bloquea cualquier orden de climatización en el perfil experimental."""
+        """Block all general climate changes in the laboratory profile."""
         raise HomeAssistantError(
-            "Airzone Control lab está en modo de solo lectura; no se envió ninguna orden"
+            "Only one-zone setpoint changes are enabled in Airzone Control lab"
         )
+
+    async def async_set_zone_temperature(
+        self,
+        system_id: int,
+        zone_id: int,
+        setpoint: float,
+        *,
+        request_refresh: bool = True,
+    ) -> dict | list | None:
+        """Write only the setpoint of one existing zone."""
+        payload = build_zone_setpoint_payload(system_id, zone_id, setpoint)
+        result = await self._put_json("/hvac", payload)
+        if request_refresh:
+            await self.async_request_refresh()
+        return result
 
     async def async_set_iaq_params(
         self,
