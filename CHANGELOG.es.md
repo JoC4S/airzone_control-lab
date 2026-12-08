@@ -2,6 +2,15 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.15 - Traducción de estados Eco-Adapt y unidad de temperatura
+
+### Corregido
+
+- El sensor Eco-Adapt transforma los valores internos `off`, `manual`, `a`, `a_p` y `a_pp` en los estados visibles Apagado, Manual, Eco, Eco+ y Eco++.
+- El nombre del sensor Eco-Adapt pasa a ser `Modo Eco-Adapt`.
+- El sensor `units` pasa a identificarse como `Unidad de temperatura`; su estado sigue indicando °C o °F.
+
+
 ## 1.9.1-lab.14 - Corrección de la ruta de escritura Eco-Adapt
 
 ### Corregido
