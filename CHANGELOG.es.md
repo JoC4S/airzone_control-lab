@@ -2,6 +2,20 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.21 - Lectura IAQ individual por sistema
+
+### Corregido
+
+- Se cambia la consulta local de las sondas AirQ de `GET /api/v1/iaq` a peticiones `POST /api/v1/iaq` individuales por sistema y sonda.
+- Cada petición envía exclusivamente los identificadores positivos `systemID` e `iaqsensorID`.
+- Se mantiene deshabilitada la petición global `systemID: 0, iaqsensorID: 0`.
+- Los datos continúan almacenándose de forma independiente por pareja de identificadores. El sensor HVAC de zona `aq_quality` no se modifica.
+
+### Validación pendiente en instalación real
+
+- Comprobar que los AirQ de los sistemas 1, 2 y 3 entregan sus propias lecturas.
+- Confirmar que el sondeo periódico no provoca errores de comunicación en el Webserver.
+
 ## 1.9.1-lab.20 - Nombres diferenciados para la calidad del aire
 
 ### Corregido
