@@ -2,6 +2,15 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.20 - Nombres diferenciados para la calidad del aire
+
+### Corregido
+
+- Se diferencian los nombres visibles de calidad del aire de zona (aq_quality), índice IAQ del AirQ (iaq_index) y calidad textual del AirQ (air_quality_text).
+- Se mantienen sin cambios las claves internas, los identificadores únicos, las fuentes de datos y el comportamiento de lectura.
+
+# Historial de Cambios
+
 ## 1.9.1-lab.19 - Parámetros de ionización
 
 ### Añadido
