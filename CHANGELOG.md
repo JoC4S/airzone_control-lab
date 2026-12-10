@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 1.9.1-lab.22 - Per-system AirQ selection
+
+### Fixed
+
+- Local IAQ polling now uses `POST /api/v1/iaq` with each system's `systemID` and `iaqsensorID: 0`, allowing the WebServer to resolve the AirQ associated with that system.
+- Sensor ID zero is permitted only when the `systemID` is positive.
+- Global polling with `systemID: 0, iaqsensorID: 0` remains blocked.
+- IAQ data remains separated by the actual identifiers returned by the WebServer.
+- The HVAC zone `aq_quality` sensor and existing entity unique IDs are unchanged.
+
+### Validation pending on the real installation
+
+- Confirm that systems 1, 2 and 3 return readings from their respective AirQ sensors.
+- Confirm that periodic polling does not cause WebServer communication errors.
+
 ## 1.9.1-lab.21 - Per-system IAQ polling
 
 ### Fixed
