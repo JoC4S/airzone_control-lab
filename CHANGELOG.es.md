@@ -2,6 +2,21 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.22 - Selección del AirQ por sistema
+
+### Corregido
+
+- La lectura local IAQ utiliza ahora `POST /api/v1/iaq` con el `systemID` de cada sistema y `iaqsensorID: 0` para que el Webserver resuelva el AirQ asociado.
+- Se permite el identificador de sonda cero únicamente cuando el `systemID` es positivo.
+- La petición global `systemID: 0, iaqsensorID: 0` continúa bloqueada.
+- Se mantienen los datos IAQ separados por los identificadores reales devueltos por el Webserver.
+- No se modifica el sensor HVAC de zona `aq_quality` ni los identificadores únicos de las entidades.
+
+### Validación pendiente en instalación real
+
+- Comprobar que los sistemas 1, 2 y 3 entregan las lecturas de sus respectivos AirQ.
+- Confirmar que el sondeo periódico no provoca errores de comunicación en el Webserver.
+
 ## 1.9.1-lab.21 - Lectura IAQ individual por sistema
 
 ### Corregido
