@@ -160,7 +160,7 @@
         "name": "Zone profile"
       },
       "iaq_index": {
-        "name": "IAQ index"
+        "name": "AirQ IAQ index"
       },
       "iaq_index_text": {
         "name": "IAQ index (text)"
@@ -178,7 +178,7 @@
         "name": "AQI-PM (partial)"
       },
       "air_quality_text": {
-        "name": "Air quality"
+        "name": "AirQ air quality"
       },
       "co2": {
         "name": "CO₂"
@@ -292,7 +292,7 @@
         "name": "Sleep timer"
       },
       "aq_quality": {
-        "name": "Air quality"
+        "name": "Zone air quality"
       },
       "acs_temp": {
         "name": "DHW temperature"
