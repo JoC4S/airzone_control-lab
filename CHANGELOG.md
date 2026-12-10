@@ -2,6 +2,15 @@
 
 # Changelog
 
+## 1.9.1-lab.20 - Clarified air quality entity names
+
+### Fixed
+
+- Clarified the entity names for zone air quality (aq_quality), the AirQ IAQ index (iaq_index) and AirQ textual air quality (air_quality_text).
+- Kept the existing entity keys, unique IDs, data sources and polling behavior unchanged.
+
+# Changelog
+
 ## 1.9.1-lab.19 - Ionization parameters
 
 ### Added
