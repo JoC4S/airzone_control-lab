@@ -218,10 +218,10 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     isinstance(body["systemID"], bool)
                     or isinstance(body["iaqsensorID"], bool)
                     or system_id <= 0
-                    or iaq_sensor_id <= 0
+                    or iaq_sensor_id < 0
                 ):
                     raise HomeAssistantError(
-                        "IAQ POST identifiers must be positive integers; global IAQ polling is disabled"
+                        "IAQ POST requires a positive systemID and a non-negative iaqsensorID; global 0/0 polling is disabled"
                     )
                 request_body = {
                     "systemID": system_id,
@@ -999,23 +999,15 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             return None
 
     async def _fetch_iaq_all(self) -> list[dict]:
-        """Read each IAQ sensor with a scoped POST containing positive system/sensor IDs."""
+        """Read the IAQ sensor associated with each system using sensor ID zero."""
         combined: dict[tuple[int, int], dict] = {}
         successful_requests: list[str] = []
 
         for system_id in self._known_system_ids():
-            system = self.get_system(system_id) or {}
-            count_value = system.get("num_airqsensors")
-            if count_value is None:
-                # The Local API community example uses sensor ID 1. When the
-                # controller does not report a sensor count, probe only that ID.
-                sensor_ids = [1]
-            else:
-                try:
-                    sensor_count = max(0, int(count_value))
-                except (TypeError, ValueError):
-                    sensor_count = 1
-                sensor_ids = list(range(1, sensor_count + 1))
+            # The Local API resolves the IAQ sensor associated with this
+            # specific system when iaqsensorID=0. Positive sensor IDs were
+            # returning the same/global readings on this WebServer.
+            sensor_ids = [0]
 
             for iaq_sensor_id in sensor_ids:
                 try:
