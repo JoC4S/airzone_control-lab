@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 1.9.1-lab.21 - Per-system IAQ polling
+
+### Fixed
+
+- Changed local AirQ polling from `GET /api/v1/iaq` to individual `POST /api/v1/iaq` requests per system and sensor.
+- Each request sends only positive `systemID` and `iaqsensorID` identifiers.
+- Global polling with `systemID: 0, iaqsensorID: 0` remains disabled.
+- IAQ data continues to be stored independently by identifier pair. The HVAC zone `aq_quality` sensor is unchanged.
+
+### Validation pending on the real installation
+
+- Confirm that the AirQ sensors on systems 1, 2 and 3 return their own readings.
+- Confirm that periodic polling does not cause WebServer communication errors.
+
 ## 1.9.1-lab.20 - Clarified air quality entity names
 
 ### Fixed
