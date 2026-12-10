@@ -165,7 +165,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         body: dict | None = None,
         timeout: int = 10,
     ) -> dict | list | None:
-        """Allow the fixed HVAC POST, read-only per-sensor IAQ GET, and strict zone writes."""
+        """Allow fixed HVAC polling, scoped read-only IAQ POST/GET and strict zone writes."""
         method = method.upper()
         request_path = f"{self._prefix}{path}"
         request_body: dict[str, Any] | None = None
@@ -200,9 +200,37 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                 "Query parameters are permitted only for the restricted IAQ read"
             )
         elif method == "POST":
-            if path != "/hvac" or body != {"systemID": 0, "zoneID": 0}:
-                raise HomeAssistantError("Only the fixed HVAC read poll is permitted")
-            request_body = body
+            if path == "/hvac" and body == {"systemID": 0, "zoneID": 0}:
+                request_body = body
+            elif (
+                path == "/iaq"
+                and isinstance(body, dict)
+                and frozenset(body) == frozenset({"systemID", "iaqsensorID"})
+            ):
+                try:
+                    system_id = int(body["systemID"])
+                    iaq_sensor_id = int(body["iaqsensorID"])
+                except (TypeError, ValueError) as err:
+                    raise HomeAssistantError(
+                        "IAQ POST identifiers must be integers"
+                    ) from err
+                if (
+                    isinstance(body["systemID"], bool)
+                    or isinstance(body["iaqsensorID"], bool)
+                    or system_id <= 0
+                    or iaq_sensor_id <= 0
+                ):
+                    raise HomeAssistantError(
+                        "IAQ POST identifiers must be positive integers; global IAQ polling is disabled"
+                    )
+                request_body = {
+                    "systemID": system_id,
+                    "iaqsensorID": iaq_sensor_id,
+                }
+            else:
+                raise HomeAssistantError(
+                    "Only the fixed HVAC poll and positive per-sensor IAQ reads are permitted"
+                )
         elif method == "PUT":
             try:
                 if isinstance(body, dict) and frozenset(body) == frozenset({"systemID", "zoneID", "setpoint"}):
@@ -318,7 +346,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     raise HomeAssistantError(str(err)) from err
         else:
             raise HomeAssistantError(
-                "The laboratory profile permits only the fixed HVAC POST, restricted read-only IAQ GET, and strictly limited one-zone PUTs"
+                "The laboratory profile permits only the fixed HVAC poll, restricted positive-ID IAQ GET/POST reads, and strictly limited one-zone PUTs"
             )
 
         self._request_number += 1
@@ -971,7 +999,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             return None
 
     async def _fetch_iaq_all(self) -> list[dict]:
-        """Read IAQ sensors using only the allow-listed local GET endpoint."""
+        """Read each IAQ sensor with a scoped POST containing positive system/sensor IDs."""
         combined: dict[tuple[int, int], dict] = {}
         successful_requests: list[str] = []
 
@@ -991,11 +1019,11 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
 
             for iaq_sensor_id in sensor_ids:
                 try:
-                    payload = await self._get_json(
+                    payload = await self._post_json(
                         "/iaq",
-                        params={
-                            "systemid": system_id,
-                            "iaqsensorid": iaq_sensor_id,
+                        body={
+                            "systemID": system_id,
+                            "iaqsensorID": iaq_sensor_id,
                         },
                     )
                 except Exception as err:
@@ -1023,7 +1051,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     combined[key] = item
 
         if combined:
-            self.transport_iaq = f"GET({','.join(successful_requests)})"
+            self.transport_iaq = f"POST({','.join(successful_requests)})"
             return list(combined.values())
 
         self.transport_iaq = "EMPTY"
