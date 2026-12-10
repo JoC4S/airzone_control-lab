@@ -160,7 +160,7 @@
         "name": "Perfil de zona"
       },
       "iaq_index": {
-        "name": "Índice IAQ"
+        "name": "Índice IAQ del AirQ"
       },
       "iaq_index_text": {
         "name": "Índice IAQ (texto)"
@@ -178,7 +178,7 @@
         "name": "AQI-PM (parcial)"
       },
       "air_quality_text": {
-        "name": "Calidad del aire"
+        "name": "Calidad del aire del AirQ"
       },
       "co2": {
         "name": "CO₂"
@@ -292,7 +292,7 @@
         "name": "Temporizador Sleep"
       },
       "aq_quality": {
-        "name": "Calidad del aire"
+        "name": "Calidad del aire de la zona"
       },
       "acs_temp": {
         "name": "Temperatura ACS"
