@@ -154,6 +154,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, config_entry):
                 "iaq_update_success",
                 True,
             ),
+            "iaq_request_diagnostics": _redact_api_data(
+                _jsonable(getattr(coordinator, "iaq_request_diagnostics", {}))
+            ),
             "webserver_update_success": getattr(
                 coordinator,
                 "webserver_update_success",

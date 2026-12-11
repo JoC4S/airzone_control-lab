@@ -2,6 +2,18 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.23 - Diagnóstico de respuestas IAQ por sistema
+
+### Añadido
+
+- Los diagnósticos de soporte incluyen ahora la respuesta IAQ decodificada de cada petición individual por sistema, capturada antes de normalizar la respuesta y asociarla en el coordinador.
+- Se registran los identificadores de petición y las respuestas de cada sistema sin cambiar el método HTTP, los parámetros, el orden de sondeo ni los identificadores de las entidades IAQ.
+- Se mantiene la redacción de nombres y otros campos identificativos mediante el mecanismo de privacidad existente en los diagnósticos.
+
+### Validación pendiente en la instalación real
+
+- Comparar las respuestas originales de los sistemas 1, 2 y 3 con los registros IAQ normalizados para determinar dónde se originan las lecturas idénticas.
+
 ## 1.9.1-lab.22 - Selección del AirQ por sistema
 
 ### Corregido

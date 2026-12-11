@@ -2,6 +2,18 @@
 
 # Changelog
 
+## 1.9.1-lab.23 - Per-system IAQ response diagnostics
+
+### Added
+
+- Support diagnostics now include the decoded IAQ response for each individual system request, captured before response normalization and coordinator mapping.
+- Request identifiers and per-system payloads are recorded without changing the HTTP method, request parameters, polling order, or IAQ entity identifiers.
+- The existing diagnostics redaction continues to remove names and other identifying fields from captured responses.
+
+### Validation pending on the real installation
+
+- Compare the raw responses for systems 1, 2 and 3 with the normalized IAQ records to determine where identical readings originate.
+
 ## 1.9.1-lab.22 - Per-system AirQ selection
 
 ### Fixed

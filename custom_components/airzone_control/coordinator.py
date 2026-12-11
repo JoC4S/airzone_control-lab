@@ -111,6 +111,8 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         self.systems: dict[int, dict] = {}
         self.iaqs: dict[tuple[int, int], dict] = {}
         self.iaq_fallback: dict[int, dict] = {}
+        # Last raw IAQ response per system, retained for support diagnostics.
+        self.iaq_request_diagnostics: dict[str, dict] = {}
         self.zone_profiles: dict[tuple[int, int], dict] = {}
         self.system_profiles: dict[int, dict] = {}
 
@@ -1002,6 +1004,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         """Read the IAQ sensor associated with each system using sensor ID zero."""
         combined: dict[tuple[int, int], dict] = {}
         successful_requests: list[str] = []
+        self.iaq_request_diagnostics = {}
 
         for system_id in self._known_system_ids():
             # The Local API resolves the IAQ sensor associated with this
@@ -1010,15 +1013,20 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             sensor_ids = [0]
 
             for iaq_sensor_id in sensor_ids:
+                request_data = {
+                    "systemID": int(system_id),
+                    "iaqsensorID": int(iaq_sensor_id),
+                }
                 try:
                     payload = await self._post_json(
                         "/iaq",
-                        body={
-                            "systemID": system_id,
-                            "iaqsensorID": iaq_sensor_id,
-                        },
+                        body=request_data,
                     )
                 except Exception as err:
+                    self.iaq_request_diagnostics[str(system_id)] = {
+                        "request": request_data,
+                        "error": type(err).__name__,
+                    }
                     _LOGGER.debug(
                         "IAQ sensor %s/%s fetch failed: %s",
                         system_id,
@@ -1027,6 +1035,12 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                     )
                     continue
 
+                # Keep the decoded WebServer payload before _extract_iaq_list()
+                # normalizes field names or the coordinator associates records.
+                self.iaq_request_diagnostics[str(system_id)] = {
+                    "request": request_data,
+                    "response": payload,
+                }
                 records = self._extract_iaq_list(payload)
                 if not records:
                     continue
