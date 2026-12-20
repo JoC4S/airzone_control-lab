@@ -31,7 +31,6 @@ Version `1.9.1` improves reliability, configuration and entity availability for 
 - Local API can be discovered automatically through Zeroconf or configured manually by IP.
 - Cloud entries can request credential renewal from Home Assistant.
 - Local API polling uses the fixed HTTP endpoint and a conservative 60-second minimum interval.
-- Integration driver registration is optional and disabled by default.
 - Each entity's availability reflects the state of the source providing its data.
 - The default Cloud polling interval is `30` seconds.
 - Cloud clamp power uses the correct watt scale. Hourly energy readings are
@@ -157,8 +156,7 @@ Common options:
 
 - Polling interval.
 - Logical zone groups.
-- Cloud profile and Cloud category/device filters for Cloud entries.
-- Cloud profile and device filters for Cloud entries.
+- Cloud profile and category/device filters for Cloud entries.
 
 The minimum interval is `60` seconds for Local API and `15` seconds for Cloud API. Cloud API keeps a default value of `30` seconds.
 

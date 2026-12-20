@@ -31,7 +31,6 @@ La versión `1.9.1` mejora la fiabilidad, la configuración y la disponibilidad 
 - Local API puede descubrirse automáticamente mediante Zeroconf o configurarse manualmente por IP.
 - Las entradas Cloud pueden solicitar la renovación de credenciales desde Home Assistant.
 - El sondeo Local API utiliza el endpoint HTTP fijo y un intervalo mínimo conservador de 60 segundos.
-- El registro del driver de integración es opcional y está desactivado por defecto.
 - La disponibilidad de cada entidad refleja el estado de la fuente que proporciona sus datos.
 - El intervalo de sondeo Cloud por defecto es de `30` segundos.
 - La potencia de la pinza Cloud usa la escala correcta en vatios. Las lecturas
@@ -158,8 +157,7 @@ Opciones habituales:
 
 - Intervalo de sondeo.
 - Grupos lógicos de zonas.
-- Perfil Cloud y filtros de categoría/dispositivo en entradas Cloud.
-- Perfil Cloud y filtros de dispositivos para entradas Cloud.
+- Perfil Cloud y filtros de categoría/dispositivo para entradas Cloud.
 
 El intervalo mínimo es de `60` segundos para Local API y `15` segundos para Cloud API. Cloud API mantiene un valor predeterminado de `30` segundos.
 
