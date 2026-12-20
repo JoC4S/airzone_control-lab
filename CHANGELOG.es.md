@@ -2,6 +2,20 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.24 - Prueba de sondeo Local API a 30 segundos
+
+### Modificado
+
+- Se reduce de 60 a 30 segundos el intervalo mínimo configurable de sondeo Local API.
+- Se conserva el intervalo predeterminado de Local API en 60 segundos; para la prueba hay que seleccionar manualmente 30 segundos en las opciones de la integración.
+- Los intervalos mínimo y predeterminado de Cloud API no cambian.
+- Se mantienen el flujo de peticiones secuenciales y los endpoints y payloads HVAC/IAQ existentes.
+
+### Validación pendiente en el WebServer real
+
+- Probar el intervalo de 30 segundos y observar tiempos de respuesta, errores HTTP, errores del WebServer (incluido C-02) y disponibilidad de las entidades en Home Assistant.
+- No reducir más el intervalo hasta completar la prueba a 30 segundos.
+
 ## 1.9.1 - Versión estable
 
 Esta versión convierte en versión estable `1.9.1` la línea de desarrollo probada de Airzone Control.

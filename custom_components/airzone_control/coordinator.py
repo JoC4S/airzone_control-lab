@@ -95,7 +95,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         self._http_client = AirzoneHttpClient()
         self._request_lock = asyncio.Lock()
         self._request_number = 0
-        scan_seconds = max(60, int(scan_interval or DEFAULT_SCAN_INTERVAL))
+        scan_seconds = max(30, int(scan_interval or DEFAULT_SCAN_INTERVAL))
 
         super().__init__(
             hass,

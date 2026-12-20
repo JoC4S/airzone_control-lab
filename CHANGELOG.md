@@ -2,6 +2,20 @@
 
 # Changelog
 
+## 1.9.1-lab.24 - Local API 30-second polling interval test
+
+### Changed
+
+- Lowered the configurable minimum Local API polling interval from 60 to 30 seconds.
+- Kept the default Local API interval at 60 seconds; 30 seconds must be selected manually in integration options for the test.
+- Kept the Cloud API minimum and default intervals unchanged.
+- Kept the existing serialized request flow and the HVAC/IAQ endpoints and payloads unchanged.
+
+### Validation pending on the real WebServer
+
+- Test at 30 seconds and observe response times, HTTP failures, WebServer errors (including C-02), and Home Assistant entity availability.
+- Do not reduce the interval further until the 30-second test is completed.
+
 ## 1.9.1 - Stable release
 
 This release promotes the tested Airzone Control development line to the stable `1.9.1` version.

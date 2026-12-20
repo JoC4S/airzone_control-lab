@@ -879,7 +879,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
 
         is_cloud = self._entry.data.get(CONF_CONNECTION_TYPE, CONNECTION_TYPE_LOCAL) == CONNECTION_TYPE_CLOUD
         default_scan = DEFAULT_CLOUD_SCAN_INTERVAL if is_cloud else DEFAULT_SCAN_INTERVAL
-        min_scan = 15 if is_cloud else 60
+        min_scan = 15 if is_cloud else 30
         current_scan = self._entry.options.get(CONF_SCAN_INTERVAL, default_scan)
         current_groups = self._entry.options.get(CONF_GROUPS, []) or []
         current_cloud_profile = _infer_cloud_profile(dict(self._entry.options), dict(self._entry.data))

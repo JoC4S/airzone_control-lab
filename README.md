@@ -2,7 +2,7 @@
 
 # Airzone Control for Home Assistant
 
-> **Stable release: `1.9.1`.** The Local API profile reads HVAC data through a single `POST /api/v1/hvac` request over HTTP port `3000`, with a minimum interval of 60 seconds. It queries IAQ separately for each positive `systemID` using `POST /api/v1/iaq` and `iaqsensorID: 0`; global `systemID: 0` polling remains disabled. IAQ writes are disabled. Permitted Local API writes are restricted to one-zone operations covering the setpoint, power state, advertised HVAC mode, fan speed, Sleep timer, heating/cooling stages and Eco-Adapt. Antifreeze is exposed only as a read-only per-zone status sensor. The Cloud API profile is also available, with read-only data access.
+> **Experimental test: `1.9.1-lab.24`.** This test lowers the configurable minimum Local API polling interval from 60 to 30 seconds. The default remains 60 seconds; change it manually in the integration options to test 30 seconds. HVAC polling remains one `POST /api/v1/hvac` request per cycle, followed by individual `POST /api/v1/iaq` requests for each positive `systemID` using `iaqsensorID: 0`. Requests remain serialized. No other API behavior is changed.
 >
 > **Known IAQ limitation:** on a tested WebServer running Local API `1.80` and firmware `4.21`, IAQ requests for different system IDs returned identical measurement fields. This behavior was reproduced with direct GET and POST requests; the integration exposes the values returned by the WebServer and cannot guarantee independent AirQ readings on this device/firmware combination.
 
@@ -76,7 +76,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-Add `JoC4S/airzone_control-lab` as a custom repository in HACS and install the stable release `1.9.1`. Pre-releases are not required for normal installation.
+For this interval test, add `JoC4S/airzone_control-lab` as a custom repository in HACS, enable pre-releases and install `1.9.1-lab.24`. This is a laboratory build, not the stable release.
 
 ### Manual
 
@@ -158,7 +158,7 @@ Common options:
 - Logical zone groups.
 - Cloud profile and category/device filters for Cloud entries.
 
-The minimum interval is `60` seconds for Local API and `15` seconds for Cloud API. Cloud API keeps a default value of `30` seconds.
+For this experimental Local API build, the configurable minimum is `30` seconds; the default remains `60` seconds. The Cloud API minimum remains `15` seconds and its default remains `30` seconds.
 
 Saving options reloads the integration automatically.
 
