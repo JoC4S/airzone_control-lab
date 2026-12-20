@@ -2,7 +2,9 @@
 
 # Airzone Control para Home Assistant
 
-> **Rama experimental: `experimental-ha-2026.12`.** El perfil Local API lee los datos HVAC mediante una única petición `POST /api/v1/hvac` por HTTP en el puerto `3000`, con un intervalo mínimo de 60 segundos. Consulta el AirQ asociado a cada sistema mediante una petición `POST /api/v1/iaq` individual, con `systemID` positivo e `iaqsensorID: 0`; la petición global `0/0` permanece deshabilitada. No se habilita escritura IAQ. Las escrituras HVAC permitidas, siempre sobre una sola zona, cubren consigna, encendido/apagado, modo HVAC anunciado por la API, velocidad del ventilador, temporizador Sleep, etapas de calor/frío y Eco-Adapt. Antihielo se expone únicamente como sensor binario de estado, con el nombre `Estado de protección antihielo`; no se publica un interruptor porque `antifreeze` no figura entre los parámetros PUT documentados y la prueba en Webserver no confirmó el cambio. Esta rama sirve para pruebas incrementales de la Local API y no sustituye a la integración completa `1.9.1`; la ruta Cloud queda fuera de esta prueba.
+> **Versión estable: `1.9.1`.** El perfil Local API lee los datos HVAC mediante una única petición `POST /api/v1/hvac` por HTTP en el puerto `3000`, con un intervalo mínimo de 60 segundos. Consulta IAQ por separado para cada `systemID` positivo mediante `POST /api/v1/iaq` e `iaqsensorID: 0`; la consulta global con `systemID: 0` permanece deshabilitada. No se habilitan escrituras IAQ. Las escrituras Local API permitidas se limitan a operaciones sobre una sola zona: consigna, encendido/apagado, modo HVAC anunciado por la API, velocidad del ventilador, temporizador Sleep, etapas de calor/frío y Eco-Adapt. Antihielo se expone únicamente como sensor de estado de solo lectura por zona. También está disponible el perfil Cloud API, con acceso a datos de solo lectura.
+>
+> **Limitación IAQ conocida:** en un WebServer probado con Local API `1.80` y firmware `4.21`, las consultas IAQ para distintos identificadores de sistema devolvieron campos de medición idénticos. Este comportamiento se reprodujo mediante peticiones GET y POST directas; la integración expone los valores recibidos del WebServer y no puede garantizar lecturas AirQ independientes en esta combinación de equipo y firmware.
 
 
 
@@ -28,7 +30,7 @@ La versión `1.9.1` mejora la fiabilidad, la configuración y la disponibilidad 
 - La escritura Cloud está desactivada.
 - Local API puede descubrirse automáticamente mediante Zeroconf o configurarse manualmente por IP.
 - Las entradas Cloud pueden solicitar la renovación de credenciales desde Home Assistant.
-- La verificación TLS está activada por defecto y puede ajustarse para equipos locales compatibles.
+- El sondeo Local API utiliza el endpoint HTTP fijo y un intervalo mínimo conservador de 60 segundos.
 - El registro del driver de integración es opcional y está desactivado por defecto.
 - La disponibilidad de cada entidad refleja el estado de la fuente que proporciona sus datos.
 - El intervalo de sondeo Cloud por defecto es de `30` segundos.
@@ -76,7 +78,7 @@ Importante: controladoras como Flexa 3 por sí solas pueden no exponer la API RE
 
 ### HACS
 
-**Importante:** la rama experimental `experimental-ha-2026.12` no es la rama predeterminada; `master` permanece intacta. Para instalar la variante de laboratorio desde HACS, añade `JoC4S/airzone_control-lab` como repositorio personalizado, habilita las versiones preliminares y selecciona la release `1.9.1-lab.20`. No selecciones la versión estable `1.9.1`.
+Añade `JoC4S/airzone_control-lab` como repositorio personalizado en HACS e instala la versión estable `1.9.1`. No es necesario habilitar las versiones preliminares para una instalación normal.
 
 ### Manual
 
@@ -121,7 +123,7 @@ Campos:
 - **Host**: IP del Airzone Webserver/Aidoo.
 - **Puerto**: normalmente `3000`.
 
-Esta rama utiliza únicamente HTTP en el puerto 3000 y el prefijo fijo `/api/v1`. No detecta prefijos alternativos ni utiliza HTTPS.
+La conexión Local API utiliza únicamente HTTP en el puerto `3000` y el prefijo fijo `/api/v1`. No detecta prefijos alternativos ni utiliza HTTPS.
 
 La detección automática de la red utiliza una única petición de comprobación al endpoint WebServer. El sondeo cíclico de datos usa exclusivamente una petición POST a HVAC.
 
@@ -157,10 +159,9 @@ Opciones habituales:
 - Intervalo de sondeo.
 - Grupos lógicos de zonas.
 - Perfil Cloud y filtros de categoría/dispositivo en entradas Cloud.
-- Verificación TLS para entradas Local API.
-- Registro opcional del driver de integración en equipos compatibles.
+- Perfil Cloud y filtros de dispositivos para entradas Cloud.
 
-El intervalo mínimo es de `5` segundos para Local API y `15` segundos para Cloud API. Cloud API mantiene un valor predeterminado de `30` segundos.
+El intervalo mínimo es de `60` segundos para Local API y `15` segundos para Cloud API. Cloud API mantiene un valor predeterminado de `30` segundos.
 
 Al guardar opciones, la integración se recarga automáticamente.
 
@@ -224,6 +225,7 @@ Los identificadores internos pueden seguir utilizándose dentro de Home Assistan
 
 - Cloud API es solo lectura en esta versión.
 - La escritura Cloud está desactivada hasta que pueda validarse con seguridad.
+- En un WebServer Local API probado (`1.80`, firmware `4.21`), las consultas con distintos identificadores de sistema devolvieron campos de medición IAQ idénticos. Es una limitación observada en la respuesta de ese equipo; no se pueden garantizar lecturas AirQ independientes en esa combinación.
 - El sondeo Cloud debe ser conservador. El valor público por defecto es `30` segundos.
 - La integración utiliza la fecha del periodo enviada por Airzone al acumular la
   energía de la pinza. Puede perderse un intervalo si Home Assistant y la

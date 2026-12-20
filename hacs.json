@@ -1,5 +1,5 @@
 {
-    "name": "Airzone Control Lab",
+    "name": "Airzone Control",
     "content_in_root": false,
     "domains": [
       "airzone_control"
@@ -7,7 +7,7 @@
     "homeassistant": "2022.5.0",
     "render_readme": true,
     "zip_release": false,
-    "changelog": "https://github.com/JoC4S/airzone_control-lab/commits/experimental-ha-2026.12",
+    "changelog": "https://github.com/JoC4S/airzone_control-lab/releases",
     "issues": "https://github.com/JoC4S/airzone_control-lab/issues",
     "authors": [
       "Tecnoyfoto"

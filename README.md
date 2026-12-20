@@ -2,7 +2,9 @@
 
 # Airzone Control for Home Assistant
 
-> **Experimental branch: `experimental-ha-2026.12`.** The Local API profile reads HVAC data through a single `POST /api/v1/hvac` request over HTTP port `3000`, with a minimum interval of 60 seconds. It polls the AirQ associated with each system through an individual `POST /api/v1/iaq` request using a positive `systemID` and `iaqsensorID: 0`; global `0/0` polling remains disabled. IAQ writes remain disabled. Permitted HVAC writes remain one-zone operations covering the setpoint, power state, advertised HVAC mode, fan speed, Sleep timer, heating/cooling stages and Eco-Adapt. Antifreeze is exposed only as a per-zone binary status sensor, named `Antifreeze protection status`; no switch is published because `antifreeze` is not listed among documented PUT parameters and the real WebServer test did not confirm the change. This branch is for incremental Local API testing and is not a replacement for the full `1.9.1` integration; the Cloud path is outside this test.
+> **Stable release: `1.9.1`.** The Local API profile reads HVAC data through a single `POST /api/v1/hvac` request over HTTP port `3000`, with a minimum interval of 60 seconds. It queries IAQ separately for each positive `systemID` using `POST /api/v1/iaq` and `iaqsensorID: 0`; global `systemID: 0` polling remains disabled. IAQ writes are disabled. Permitted Local API writes are restricted to one-zone operations covering the setpoint, power state, advertised HVAC mode, fan speed, Sleep timer, heating/cooling stages and Eco-Adapt. Antifreeze is exposed only as a read-only per-zone status sensor. The Cloud API profile is also available, with read-only data access.
+>
+> **Known IAQ limitation:** on a tested WebServer running Local API `1.80` and firmware `4.21`, IAQ requests for different system IDs returned identical measurement fields. This behavior was reproduced with direct GET and POST requests; the integration exposes the values returned by the WebServer and cannot guarantee independent AirQ readings on this device/firmware combination.
 
 
 
@@ -28,7 +30,7 @@ Version `1.9.1` improves reliability, configuration and entity availability for 
 - Cloud write actions are disabled.
 - Local API can be discovered automatically through Zeroconf or configured manually by IP.
 - Cloud entries can request credential renewal from Home Assistant.
-- TLS verification is enabled by default and can be adjusted for compatible local devices.
+- Local API polling uses the fixed HTTP endpoint and a conservative 60-second minimum interval.
 - Integration driver registration is optional and disabled by default.
 - Each entity's availability reflects the state of the source providing its data.
 - The default Cloud polling interval is `30` seconds.
@@ -75,7 +77,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-**Important:** the experimental `experimental-ha-2026.12` branch is not the repository's default branch; `master` remains unchanged. To install the laboratory variant through HACS, add `JoC4S/airzone_control-lab` as a custom repository, enable pre-releases, and select release `1.9.1-lab.20`. Do not select the stable `1.9.1` version.
+Add `JoC4S/airzone_control-lab` as a custom repository in HACS and install the stable release `1.9.1`. Pre-releases are not required for normal installation.
 
 ### Manual
 
@@ -120,7 +122,7 @@ Fields:
 - **Host**: IP address of the Airzone Webserver/Aidoo device.
 - **Port**: usually `3000`.
 
-This branch uses HTTP only on port 3000 and the fixed `/api/v1` prefix. It does not probe alternative prefixes or use HTTPS.
+The Local API connection uses HTTP only on port `3000` and the fixed `/api/v1` prefix. It does not probe alternative prefixes or use HTTPS.
 
 Network discovery uses one probe request to the WebServer endpoint. Cyclic data polling uses a single POST request to HVAC.
 
@@ -156,10 +158,9 @@ Common options:
 - Polling interval.
 - Logical zone groups.
 - Cloud profile and Cloud category/device filters for Cloud entries.
-- TLS verification for Local API entries.
-- Optional integration driver registration on compatible devices.
+- Cloud profile and device filters for Cloud entries.
 
-The minimum interval is `5` seconds for Local API and `15` seconds for Cloud API. Cloud API keeps a default value of `30` seconds.
+The minimum interval is `60` seconds for Local API and `15` seconds for Cloud API. Cloud API keeps a default value of `30` seconds.
 
 Saving options reloads the integration automatically.
 
@@ -222,6 +223,7 @@ Internal identifiers may still be used inside Home Assistant to keep entities an
 
 - Cloud API support is read-only in this release.
 - Cloud write support is intentionally disabled until it is validated safely.
+- On a tested Local API WebServer (`1.80`, firmware `4.21`), requests for different system IDs returned identical IAQ measurement fields. This is a WebServer response limitation observed on that device; independent AirQ readings cannot be guaranteed for this combination.
 - Cloud polling should stay conservative. The public default is `30` seconds.
 - The integration follows the period timestamp supplied by Airzone when
   accumulating clamp energy. An interval can be missed if Home Assistant and

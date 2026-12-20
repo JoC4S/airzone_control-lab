@@ -2,6 +2,26 @@
 
 # Historial de Cambios
 
+## 1.9.1 - Versión estable
+
+Esta versión convierte en versión estable `1.9.1` la línea de desarrollo probada de Airzone Control.
+
+### Funcionalidad incluida
+
+- Compatibilidad Local API con Airzone WebServer/Aidoo, incluidos datos HVAC de varios sistemas y entidades de climatización por zona.
+- Operaciones HVAC limitadas a una sola zona para consigna, encendido, modo anunciado, velocidad del ventilador, temporizador Sleep, etapas de calor/frío y Eco-Adapt, con validación de respuesta o lectura posterior cuando está implementada.
+- Sensores y selectores dinámicos según las capacidades publicadas por el equipo. Antihielo se mantiene como estado de solo lectura.
+- Perfiles Cloud API de solo lectura para dispositivos compatibles de climatización, IAQ, energía y funciones auxiliares.
+- Diagnóstico de respuestas IAQ por sistema, conservando el mecanismo existente de protección de datos.
+- Se mantienen los identificadores de entidades y los unique_id existentes durante esta línea de versiones.
+
+### Validación y limitaciones conocidas
+
+- La compilación Python, las pruebas del transporte HTTP y la validación de los manifiestos JSON superaron el workflow de GitHub Actions para el commit de origen de esta release.
+- La integración se instaló y probó en Home Assistant `2026.12.2`.
+- En el WebServer Local API probado (`1.80`, firmware `4.21`), las consultas GET y POST directas para los sistemas 1, 2 y 3 devolvieron campos de medición IAQ idénticos, también al indicar `iaqsensorID` 0 o 1. El mismo comportamiento apareció en las respuestas originales capturadas por la integración. Se documenta como una limitación del WebServer/equipo: no se pueden garantizar lecturas IAQ independientes en esta combinación.
+- Cloud API continúa siendo de solo lectura. Las capacidades Local API varían según el modelo y firmware del WebServer/Aidoo.
+
 ## 1.9.1-lab.23 - Diagnóstico de respuestas IAQ por sistema
 
 ### Añadido
