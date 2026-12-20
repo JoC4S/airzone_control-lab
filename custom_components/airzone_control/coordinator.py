@@ -1023,16 +1023,19 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             _LOGGER.debug("HVAC system %s fetch failed: %s", sid, e)
             return None
 
-    async def _fetch_iaq_all(self) -> list[dict]:
+    async def _fetch_iaq_all(self) -> list[dict] | None:
         """Read the IAQ sensor associated with each system using sensor ID zero."""
         combined: dict[tuple[int, int], dict] = {}
         successful_requests: list[str] = []
+        if self._pending_hvac_commands:
+            _LOGGER.debug("Deferring IAQ polling while an HVAC command is pending")
+            return None
         self.iaq_request_diagnostics = {}
 
         for system_id in self._known_system_ids():
             if self._pending_hvac_commands:
                 _LOGGER.debug("Deferring remaining IAQ requests while an HVAC command is pending")
-                break
+                return None
 
             # The Local API resolves the IAQ sensor associated with this
             # specific system when iaqsensorID=0. Positive sensor IDs were
@@ -1277,29 +1280,30 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             _LOGGER.debug("IAQ update failed: %s", type(err).__name__)
             iaq_items = []
 
-        new_iaqs: dict[tuple[int, int], dict] = {}
-        for item in iaq_items:
-            try:
-                sid = int(item.get("systemID"))
-                iid = int(item.get("iaqsensorID"))
-                new_iaqs[(sid, iid)] = item
-            except (TypeError, ValueError):
-                continue
+        if iaq_items is not None:
+            new_iaqs: dict[tuple[int, int], dict] = {}
+            for item in iaq_items:
+                try:
+                    sid = int(item.get("systemID"))
+                    iid = int(item.get("iaqsensorID"))
+                    new_iaqs[(sid, iid)] = item
+                except (TypeError, ValueError):
+                    continue
 
-        if new_iaqs:
-            self.iaqs = new_iaqs
-            self._iaq_empty_reads = 0
-            self.iaq_update_success = True
-        elif self.iaqs:
-            self._iaq_empty_reads += 1
-            if self.iaq_update_success:
-                _LOGGER.warning(
-                    "IAQ update returned no data; IAQ entities will be unavailable"
-                )
-            self.iaq_update_success = False
-        else:
-            self.iaqs = {}
-            self.iaq_update_success = True
+            if new_iaqs:
+                self.iaqs = new_iaqs
+                self._iaq_empty_reads = 0
+                self.iaq_update_success = True
+            elif self.iaqs:
+                self._iaq_empty_reads += 1
+                if self.iaq_update_success:
+                    _LOGGER.warning(
+                        "IAQ update returned no data; IAQ entities will be unavailable"
+                    )
+                self.iaq_update_success = False
+            else:
+                self.iaqs = {}
+                self.iaq_update_success = True
 
         # 4) Perfiles de sistema
         self._update_system_profiles(mapped)

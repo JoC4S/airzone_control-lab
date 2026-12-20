@@ -7,7 +7,7 @@
 ### Changed
 
 - HVAC PUT commands are marked as pending before waiting for the serialized HTTP transport.
-- Periodic IAQ polling stops starting additional IAQ requests while an HVAC command is pending; an already-running request is allowed to finish.
+- Periodic IAQ polling stops starting additional IAQ requests while an HVAC command is pending; an already-running request is allowed to finish. If an IAQ cycle is deferred partway through, the previous valid IAQ values are retained and are not marked unavailable.
 - Post-write confirmation now performs an HVAC-only refresh and updates the climate entities without waiting for the three per-system IAQ reads.
 - Regular scheduled refreshes continue to collect IAQ data as before.
 - Existing write validation, payloads, entity IDs, the serialized HTTP transport, and Cloud API behavior are preserved.

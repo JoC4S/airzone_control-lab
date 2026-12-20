@@ -7,7 +7,7 @@
 ### Modificado
 
 - Las órdenes HVAC PUT se marcan como pendientes antes de esperar al transporte HTTP serializado.
-- El sondeo IAQ periódico deja de iniciar nuevas consultas mientras haya una orden HVAC pendiente; se permite terminar la petición IAQ que ya estuviera en curso.
+- El sondeo IAQ periódico deja de iniciar nuevas consultas mientras haya una orden HVAC pendiente; se permite terminar la petición IAQ que ya estuviera en curso. Si se aplaza un ciclo IAQ a mitad, se conservan los últimos valores válidos y no se marcan como no disponibles.
 - La confirmación posterior a una escritura realiza ahora una actualización exclusivamente HVAC y refresca las entidades de climatización sin esperar las tres consultas IAQ por sistema.
 - Las actualizaciones periódicas completas siguen recogiendo los datos IAQ como hasta ahora.
 - Se conservan las validaciones de escritura, los payloads, los identificadores de entidades, el transporte HTTP serializado y el comportamiento Cloud API.
