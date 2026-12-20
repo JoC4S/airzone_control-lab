@@ -2,6 +2,21 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.26 - Respuesta más rápida a órdenes HVAC
+
+### Modificado
+
+- Las órdenes HVAC PUT se marcan como pendientes antes de esperar al transporte HTTP serializado.
+- El sondeo IAQ periódico deja de iniciar nuevas consultas mientras haya una orden HVAC pendiente; se permite terminar la petición IAQ que ya estuviera en curso.
+- La confirmación posterior a una escritura realiza ahora una actualización exclusivamente HVAC y refresca las entidades de climatización sin esperar las tres consultas IAQ por sistema.
+- Las actualizaciones periódicas completas siguen recogiendo los datos IAQ como hasta ahora.
+- Se conservan las validaciones de escritura, los payloads, los identificadores de entidades, el transporte HTTP serializado y el comportamiento Cloud API.
+
+### Validación
+
+- La validación de GitHub Actions comprueba la compilación Python, las pruebas del transporte HTTP y los manifiestos JSON.
+- Los tiempos de respuesta del WebServer físico y la latencia real de las órdenes todavía deben probarse desde Home Assistant.
+
 ## 1.9.1-lab.25 - Slider de intervalo de sondeo Local API
 
 ### Modificado

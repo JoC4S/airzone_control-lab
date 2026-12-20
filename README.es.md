@@ -2,7 +2,7 @@
 
 # Airzone Control para Home Assistant
 
-> **Prueba experimental: `1.9.1-lab.25`.** El sondeo Local API se configura mediante un slider de 5 a 60 segundos, con pasos de 1 segundo; el valor predeterminado se mantiene en 60 segundos. Esto permite realizar pruebas controladas por debajo de 30 segundos. El sondeo HVAC sigue realizando una petición `POST /api/v1/hvac` por ciclo, seguida de peticiones `POST /api/v1/iaq` individuales para cada `systemID` positivo con `iaqsensorID: 0`. Las peticiones siguen siendo secuenciales. Las opciones de Cloud API no cambian.
+> **Prueba experimental: `1.9.1-lab.26`.** El sondeo Local API se configura mediante un slider de 5 a 60 segundos (pasos de 1 segundo); el valor predeterminado sigue siendo 60 segundos. Las órdenes HVAC tienen prioridad sobre las lecturas IAQ pendientes: cuando termina la petición que ya está en curso, se posponen las demás consultas IAQ hasta completar la orden y su lectura de confirmación HVAC. Las actualizaciones posteriores a una escritura consultan solo HVAC; el sondeo IAQ periódico se mantiene. La ruta Cloud API no cambia.
 >
 > **Limitación IAQ conocida:** en un WebServer probado con Local API `1.80` y firmware `4.21`, las consultas IAQ para distintos identificadores de sistema devolvieron campos de medición idénticos. Este comportamiento se reprodujo mediante peticiones GET y POST directas; la integración expone los valores recibidos del WebServer y no puede garantizar lecturas AirQ independientes en esta combinación de equipo y firmware.
 

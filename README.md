@@ -2,7 +2,7 @@
 
 # Airzone Control for Home Assistant
 
-> **Experimental test: `1.9.1-lab.25`.** Local API polling is configured with a slider from 5 to 60 seconds (1-second steps); the default remains 60 seconds. This allows controlled tests below 30 seconds. HVAC polling remains one `POST /api/v1/hvac` request per cycle, followed by individual `POST /api/v1/iaq` requests for each positive `systemID` using `iaqsensorID: 0`. Requests remain serialized. The Cloud API options are unchanged.
+> **Experimental test: `1.9.1-lab.26`.** Local API polling is configured with a slider from 5 to 60 seconds (1-second steps); the default remains 60 seconds. HVAC commands are prioritized over remaining IAQ reads: after any in-flight request completes, further IAQ reads are deferred until the command and its HVAC-only readback finish. Post-write refreshes read HVAC only; periodic IAQ polling remains unchanged. The Cloud API path is unchanged.
 >
 > **Known IAQ limitation:** on a tested WebServer running Local API `1.80` and firmware `4.21`, IAQ requests for different system IDs returned identical measurement fields. This behavior was reproduced with direct GET and POST requests; the integration exposes the values returned by the WebServer and cannot guarantee independent AirQ readings on this device/firmware combination.
 

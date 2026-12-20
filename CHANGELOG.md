@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 1.9.1-lab.26 - Faster HVAC command response
+
+### Changed
+
+- HVAC PUT commands are marked as pending before waiting for the serialized HTTP transport.
+- Periodic IAQ polling stops starting additional IAQ requests while an HVAC command is pending; an already-running request is allowed to finish.
+- Post-write confirmation now performs an HVAC-only refresh and updates the climate entities without waiting for the three per-system IAQ reads.
+- Regular scheduled refreshes continue to collect IAQ data as before.
+- Existing write validation, payloads, entity IDs, the serialized HTTP transport, and Cloud API behavior are preserved.
+
+### Validation
+
+- The GitHub Actions validation checks Python compilation, HTTP transport tests, and JSON manifests.
+- Physical WebServer response times and command latency still require testing in Home Assistant.
+
 ## 1.9.1-lab.25 - Local API polling interval slider
 
 ### Changed

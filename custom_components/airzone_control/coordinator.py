@@ -101,6 +101,8 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         self._register_integration_driver = False
         self._http_client = AirzoneHttpClient()
         self._request_lock = asyncio.Lock()
+        self._data_refresh_lock = asyncio.Lock()
+        self._pending_hvac_commands = 0
         self._request_number = 0
         requested_scan_seconds = int(scan_interval or DEFAULT_SCAN_INTERVAL)
         if self._host == "cloud":
@@ -369,30 +371,37 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         request_number = self._request_number
         started = time.monotonic()
 
-        async with self._request_lock:
-            try:
-                payload = await self._http_client.request_json(
-                    method,
-                    self._host,
-                    self._port,
-                    request_path,
-                    request_body,
-                    timeout=timeout,
-                )
-            except AirzoneHttpError as err:
-                elapsed = time.monotonic() - started
-                log_failure = _LOGGER.debug if method == "GET" else _LOGGER.warning
-                log_failure(
-                    "Airzone lab request #%s %s %s failed after %.3fs: %s",
-                    request_number,
-                    method,
-                    path,
-                    elapsed,
-                    err,
-                )
-                if method == "PUT":
-                    raise HomeAssistantError(f"Airzone write failed: {err}") from err
-                return None
+        is_hvac_write = method == "PUT" and path == "/hvac"
+        if is_hvac_write:
+            self._pending_hvac_commands += 1
+        try:
+            async with self._request_lock:
+                try:
+                    payload = await self._http_client.request_json(
+                        method,
+                        self._host,
+                        self._port,
+                        request_path,
+                        request_body,
+                        timeout=timeout,
+                    )
+                except AirzoneHttpError as err:
+                    elapsed = time.monotonic() - started
+                    log_failure = _LOGGER.debug if method == "GET" else _LOGGER.warning
+                    log_failure(
+                        "Airzone lab request #%s %s %s failed after %.3fs: %s",
+                        request_number,
+                        method,
+                        path,
+                        elapsed,
+                        err,
+                    )
+                    if method == "PUT":
+                        raise HomeAssistantError(f"Airzone write failed: {err}") from err
+                    return None
+        finally:
+            if is_hvac_write:
+                self._pending_hvac_commands = max(0, self._pending_hvac_commands - 1)
 
         elapsed = time.monotonic() - started
         self.transport_scheme = "http"
@@ -1021,6 +1030,10 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         self.iaq_request_diagnostics = {}
 
         for system_id in self._known_system_ids():
+            if self._pending_hvac_commands:
+                _LOGGER.debug("Deferring remaining IAQ requests while an HVAC command is pending")
+                break
+
             # The Local API resolves the IAQ sensor associated with this
             # specific system when iaqsensorID=0. Positive sensor IDs were
             # returning the same/global readings on this WebServer.
@@ -1128,14 +1141,8 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
 
     # ---------------- update ----------------
 
-    async def _async_update_data(self) -> dict[Tuple[int,int], dict]:
-        self._update_count += 1
-        # 1) HVAC (todas las zonas)
-        try:
-            hvac_payload = await self._fetch_hvac_all()
-        except Exception as e:
-            raise UpdateFailed(f"HVAC fetch error: {e}") from e
-
+    def _map_hvac_payload(self, hvac_payload: dict | list) -> dict[Tuple[int, int], dict]:
+        """Normalize one HVAC response and refresh the cached system metadata."""
         extracted_zones = self._extract_zone_list(hvac_payload) or []
         mapped = self._map_zones(extracted_zones)
         if mapped:
@@ -1159,6 +1166,68 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         for sid in {sid for (sid, _zid) in mapped.keys()}:
             systems.setdefault(int(sid), {"systemID": int(sid)})
         self.systems = systems
+        return mapped
+
+    def _update_system_profiles(self, mapped: dict[Tuple[int, int], dict]) -> None:
+        """Rebuild per-system profiles using the latest HVAC data and cached IAQ."""
+        system_ids = sorted({sid for (sid, _z) in mapped.keys()})
+        self.system_profiles = {}
+        for sid in system_ids:
+            prof = self._determine_system_profile(sid, mapped)
+            prof["zone_count"] = len([1 for (s, _z) in mapped.keys() if s == sid])
+            prof["iaq_count"] = len([1 for (s, _i) in self.iaqs.keys() if s == sid]) or (1 if sid in self.iaq_fallback else 0)
+            self.system_profiles[sid] = prof
+
+    def _build_airzone_data(self, mapped: dict[Tuple[int, int], dict]) -> AirzoneData:
+        """Build the coordinator data object while preserving cached IAQ data."""
+        return AirzoneData(
+            mapped,
+            (
+                self.systems,
+                self.webserver,
+                self.iaqs,
+                self.system_profiles,
+                self.version,
+                self.driver,
+                self.transport_hvac,
+                self.transport_iaq,
+                self.transport_webserver,
+                self.transport_scheme,
+                self.iaq_update_success,
+                self.webserver_update_success,
+            ),
+        )
+
+    async def _async_update_data(self) -> dict[Tuple[int,int], dict]:
+        """Run the regular complete refresh under the shared data-refresh lock."""
+        async with self._data_refresh_lock:
+            return await self._async_update_data_full()
+
+    async def async_refresh_hvac_only(self) -> None:
+        """Refresh HVAC entities immediately after a write, without waiting for IAQ."""
+        self._pending_hvac_commands += 1
+        try:
+            async with self._data_refresh_lock:
+                try:
+                    hvac_payload = await self._fetch_hvac_all()
+                except Exception as err:
+                    raise UpdateFailed(f"HVAC post-write refresh error: {err}") from err
+
+                mapped = self._map_hvac_payload(hvac_payload)
+                self._update_system_profiles(mapped)
+                self.async_set_updated_data(self._build_airzone_data(mapped))
+        finally:
+            self._pending_hvac_commands = max(0, self._pending_hvac_commands - 1)
+
+    async def _async_update_data_full(self) -> dict[Tuple[int,int], dict]:
+        self._update_count += 1
+        # 1) HVAC (todas las zonas)
+        try:
+            hvac_payload = await self._fetch_hvac_all()
+        except Exception as e:
+            raise UpdateFailed(f"HVAC fetch error: {e}") from e
+
+        mapped = self._map_hvac_payload(hvac_payload)
 
         if not self.read_only:
             # 2) Webserver info (método exitoso recordado)
@@ -1233,33 +1302,11 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             self.iaq_update_success = True
 
         # 4) Perfiles de sistema
-        system_ids = sorted({sid for (sid, _z) in mapped.keys()})
-        self.system_profiles = {}
-        for sid in system_ids:
-            prof = self._determine_system_profile(sid, mapped)
-            prof["zone_count"] = len([1 for (s, _z) in mapped.keys() if s == sid])
-            prof["iaq_count"] = len([1 for (s, _i) in self.iaqs.keys() if s == sid]) or (1 if sid in self.iaq_fallback else 0)
-            self.system_profiles[sid] = prof
+        self._update_system_profiles(mapped)
 
         # El perfil de laboratorio no ejecuta automatismos de escritura.
 
-        return AirzoneData(
-            mapped,
-            (
-                self.systems,
-                self.webserver,
-                self.iaqs,
-                self.system_profiles,
-                self.version,
-                self.driver,
-                self.transport_hvac,
-                self.transport_iaq,
-                self.transport_webserver,
-                self.transport_scheme,
-                self.iaq_update_success,
-                self.webserver_update_success,
-            ),
-        )
+        return self._build_airzone_data(mapped)
 
     # ---------------- setters ----------------
 
@@ -1292,7 +1339,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_request_refresh()
+            await self.async_refresh_hvac_only()
         return result
 
     async def async_set_zone_power(
@@ -1311,7 +1358,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_request_refresh()
+            await self.async_refresh_hvac_only()
         return result
 
     async def async_set_zone_mode(
@@ -1342,7 +1389,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_request_refresh()
+            await self.async_refresh_hvac_only()
         return result
 
     async def async_set_zone_speed(
@@ -1368,7 +1415,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_request_refresh()
+            await self.async_refresh_hvac_only()
         return result
 
     async def async_set_zone_stage(
@@ -1413,7 +1460,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         # but the response shape does not guarantee a zone data[0] object.
         # Verify the actual applied value with the normal, read-only HVAC poll.
         try:
-            await self.async_request_refresh()
+            await self.async_refresh_hvac_only()
         except Exception as err:
             raise HomeAssistantError(
                 "Airzone returned an acknowledgement for the stage write, but the subsequent HVAC readback failed"
@@ -1477,7 +1524,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             raise HomeAssistantError(str(err)) from err
 
         try:
-            await self.async_request_refresh()
+            await self.async_refresh_hvac_only()
         except Exception as err:
             raise HomeAssistantError(
                 "Airzone acknowledged the Eco-Adapt write, but the subsequent HVAC readback failed"
@@ -1550,7 +1597,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             raise HomeAssistantError(str(err)) from err
 
         try:
-            await self.async_request_refresh()
+            await self.async_refresh_hvac_only()
         except Exception as err:
             raise HomeAssistantError(
                 "Airzone acknowledged the ionization mode write, but the subsequent HVAC readback failed"
@@ -1600,7 +1647,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_request_refresh()
+            await self.async_refresh_hvac_only()
         return result
 
     async def async_set_iaq_params(
