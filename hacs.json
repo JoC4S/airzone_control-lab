@@ -1,5 +1,5 @@
 {
-    "name": "Airzone Control",
+    "name": "Airzone Control (JoC4S)",
     "content_in_root": false,
     "domains": [
       "airzone_control"
@@ -13,4 +13,3 @@
       "Tecnoyfoto"
     ]
   }
-  

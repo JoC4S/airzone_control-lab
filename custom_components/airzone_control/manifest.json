@@ -1,6 +1,6 @@
 {
   "domain": "airzone_control",
-  "name": "Airzone Control",
+  "name": "Airzone Control (JoC4S)",
   "documentation": "https://github.com/JoC4S/airzone_control-lab",
   "issue_tracker": "https://github.com/JoC4S/airzone_control-lab/issues",
   "version": "1.10.0",
