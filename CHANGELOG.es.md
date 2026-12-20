@@ -2,6 +2,30 @@
 
 # Historial de Cambios
 
+## 1.10.0 - Versión estable
+
+Airzone Control `1.10.0` convierte en versión estable la línea de desarrollo probada.
+
+### Novedades
+
+- Mejora la respuesta de las órdenes HVAC en Local API. Las escrituras HVAC pendientes tienen prioridad sobre las lecturas IAQ restantes; se permite terminar la petición IAQ que ya estuviera en curso.
+- Después de una escritura HVAC correcta, la actualización inmediata de confirmación consulta únicamente HVAC, sin esperar a las peticiones IAQ de cada sistema.
+- Se mantiene el sondeo IAQ periódico y se conservan los últimos valores IAQ válidos cuando un ciclo se aplaza para atender una orden HVAC.
+- Añade un slider de sondeo Local API de 5 a 60 segundos, en pasos de 1 segundo. El valor predeterminado sigue siendo 60 segundos; Cloud API mantiene un mínimo de 15 segundos y un valor predeterminado de 30 segundos.
+- Conserva los controles HVAC por zona validados, los sensores dinámicos, las entidades select y los perfiles Cloud API de solo lectura.
+- Conserva los entity_id y unique_id existentes.
+
+### Limitaciones conocidas
+
+- Cloud API continúa siendo de solo lectura.
+- Los sensores AIR de Airzone no están expuestos por el perfil Local API y esta versión no los controla. El soporte mediante Cloud API queda aplazado hasta poder verificar los endpoints y las operaciones admitidas.
+- En el WebServer Local API probado (`1.80`, firmware `4.21`), las consultas para distintos identificadores de sistema devolvieron campos de medición IAQ idénticos. No se pueden garantizar lecturas AirQ independientes en esa combinación de equipo y firmware.
+
+### Validación
+
+- GitHub Actions: compilación Python, pruebas del transporte HTTP y validación de manifiestos JSON superadas.
+- Instalación y pruebas funcionales en Home Assistant `2026.12.2`; las pruebas manuales en la instalación mostraron una mejora de respuesta de las órdenes HVAC. No se registró una medición cuantitativa de latencia.
+
 ## 1.9.1-lab.26 - Respuesta más rápida a órdenes HVAC
 
 ### Modificado

@@ -2,7 +2,7 @@
 
 # Airzone Control para Home Assistant
 
-> **Prueba experimental: `1.9.1-lab.26`.** El sondeo Local API se configura mediante un slider de 5 a 60 segundos (pasos de 1 segundo); el valor predeterminado sigue siendo 60 segundos. Las órdenes HVAC tienen prioridad sobre las lecturas IAQ pendientes: cuando termina la petición que ya está en curso, se posponen las demás consultas IAQ hasta completar la orden y su lectura de confirmación HVAC. Las actualizaciones posteriores a una escritura consultan solo HVAC; el sondeo IAQ periódico se mantiene. La ruta Cloud API no cambia.
+> **Versión estable: `1.10.0`.** El sondeo Local API se configura entre 5 y 60 segundos, en pasos de 1 segundo (60 segundos por defecto). Las órdenes HVAC tienen prioridad sobre las lecturas IAQ pendientes: cuando termina la petición que ya está en curso, se posponen las demás consultas IAQ hasta completar la orden y su lectura de confirmación HVAC. El sondeo IAQ periódico se mantiene y las peticiones HTTP siguen siendo secuenciales.
 >
 > **Limitación IAQ conocida:** en un WebServer probado con Local API `1.80` y firmware `4.21`, las consultas IAQ para distintos identificadores de sistema devolvieron campos de medición idénticos. Este comportamiento se reprodujo mediante peticiones GET y POST directas; la integración expone los valores recibidos del WebServer y no puede garantizar lecturas AirQ independientes en esta combinación de equipo y firmware.
 
@@ -24,7 +24,7 @@ La integración está pensada para instalaciones con varias zonas, sensores IAQ 
 
 ## Estado Actual
 
-La versión `1.9.1` mejora la fiabilidad, la configuración y la disponibilidad de entidades tanto para Local API como para Cloud API:
+La versión `1.10.0` consolida las funciones probadas de Local API y Cloud API y mejora la respuesta de las órdenes HVAC:
 
 - Las entidades Cloud son de solo lectura.
 - La escritura Cloud está desactivada.
@@ -77,7 +77,7 @@ Importante: controladoras como Flexa 3 por sí solas pueden no exponer la API RE
 
 ### HACS
 
-Para esta prueba de intervalo, añade `JoC4S/airzone_control-lab` como repositorio personalizado en HACS, habilita las versiones preliminares e instala `1.9.1-lab.25`. Es una versión de laboratorio, no la versión estable.
+Añade `JoC4S/airzone_control-lab` como repositorio personalizado en HACS (tipo **Integración**), instala la versión estable `v1.10.0` y reinicia Home Assistant. No es necesario habilitar las versiones preliminares.
 
 ### Manual
 
@@ -159,7 +159,7 @@ Opciones habituales:
 - Grupos lógicos de zonas.
 - Perfil Cloud y filtros de categoría/dispositivo para entradas Cloud.
 
-En esta versión experimental, el formulario de opciones muestra un slider de `5` a `60` segundos, en pasos de 1 segundo; el valor predeterminado se mantiene en `60` segundos. La configuración de intervalo de Cloud API no cambia.
+En las entradas Local API, el formulario de opciones muestra un slider de `5` a `60` segundos, en pasos de 1 segundo; el valor predeterminado es `60` segundos. En las entradas Cloud API, el mínimo sigue siendo `15` segundos y el valor predeterminado `30` segundos.
 
 Al guardar opciones, la integración se recarga automáticamente.
 
@@ -224,6 +224,7 @@ Los identificadores internos pueden seguir utilizándose dentro de Home Assistan
 - Cloud API es solo lectura en esta versión.
 - La escritura Cloud está desactivada hasta que pueda validarse con seguridad.
 - En un WebServer Local API probado (`1.80`, firmware `4.21`), las consultas con distintos identificadores de sistema devolvieron campos de medición IAQ idénticos. Es una limitación observada en la respuesta de ese equipo; no se pueden garantizar lecturas AirQ independientes en esa combinación.
+- Los sensores AIR de Airzone no están expuestos por el perfil Local API. Esta versión no los publica ni permite controlarlos; el soporte mediante Cloud API queda pendiente de poder verificar sus endpoints y operaciones admitidas.
 - El sondeo Cloud debe ser conservador. El valor público por defecto es `30` segundos.
 - La integración utiliza la fecha del periodo enviada por Airzone al acumular la
   energía de la pinza. Puede perderse un intervalo si Home Assistant y la

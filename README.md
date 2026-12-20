@@ -2,7 +2,7 @@
 
 # Airzone Control for Home Assistant
 
-> **Experimental test: `1.9.1-lab.26`.** Local API polling is configured with a slider from 5 to 60 seconds (1-second steps); the default remains 60 seconds. HVAC commands are prioritized over remaining IAQ reads: after any in-flight request completes, further IAQ reads are deferred until the command and its HVAC-only readback finish. Post-write refreshes read HVAC only; periodic IAQ polling remains unchanged. The Cloud API path is unchanged.
+> **Stable release: `1.10.0`.** Local API polling is configurable from 5 to 60 seconds (1-second steps; 60 seconds by default). HVAC commands take priority over pending IAQ reads: after an in-flight request completes, remaining IAQ requests are deferred until the command and its HVAC-only readback finish. Periodic IAQ polling remains enabled, and HTTP requests remain serialized.
 >
 > **Known IAQ limitation:** on a tested WebServer running Local API `1.80` and firmware `4.21`, IAQ requests for different system IDs returned identical measurement fields. This behavior was reproduced with direct GET and POST requests; the integration exposes the values returned by the WebServer and cannot guarantee independent AirQ readings on this device/firmware combination.
 
@@ -24,7 +24,7 @@ The integration is designed for installations with multiple zones, IAQ sensors, 
 
 ## Current Status
 
-Version `1.9.1` improves reliability, configuration and entity availability for both Local API and Cloud API:
+Version `1.10.0` consolidates the tested Local API and Cloud API functionality and improves HVAC command responsiveness:
 
 - Cloud entities are read-only.
 - Cloud write actions are disabled.
@@ -76,7 +76,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-For this interval test, add `JoC4S/airzone_control-lab` as a custom repository in HACS, enable pre-releases and install `1.9.1-lab.25`. This is a laboratory build, not the stable release.
+Add `JoC4S/airzone_control-lab` as a custom repository in HACS (type **Integration**), install the stable release `v1.10.0`, and restart Home Assistant. Pre-releases do not need to be enabled.
 
 ### Manual
 
@@ -158,7 +158,7 @@ Common options:
 - Logical zone groups.
 - Cloud profile and category/device filters for Cloud entries.
 
-For this experimental Local API build, the options form provides a slider from `5` to `60` seconds in 1-second steps; the default remains `60` seconds. Cloud API interval settings are unchanged.
+For Local API entries, the options form provides a slider from `5` to `60` seconds in 1-second steps; the default is `60` seconds. For Cloud API entries, the minimum remains `15` seconds and the default remains `30` seconds.
 
 Saving options reloads the integration automatically.
 
@@ -222,6 +222,7 @@ Internal identifiers may still be used inside Home Assistant to keep entities an
 - Cloud API support is read-only in this release.
 - Cloud write support is intentionally disabled until it is validated safely.
 - On a tested Local API WebServer (`1.80`, firmware `4.21`), requests for different system IDs returned identical IAQ measurement fields. This is a WebServer response limitation observed on that device; independent AirQ readings cannot be guaranteed for this combination.
+- Airzone AIR sensors are not exposed by the Local API profile. This release does not expose or control them; Cloud API support for these sensors is deferred until their endpoints and supported operations can be verified.
 - Cloud polling should stay conservative. The public default is `30` seconds.
 - The integration follows the period timestamp supplied by Airzone when
   accumulating clamp energy. An interval can be missed if Home Assistant and
