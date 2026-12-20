@@ -2,7 +2,7 @@
 
 # Airzone Control for Home Assistant
 
-> **Experimental test: `1.9.1-lab.24`.** This test lowers the configurable minimum Local API polling interval from 60 to 30 seconds. The default remains 60 seconds; change it manually in the integration options to test 30 seconds. HVAC polling remains one `POST /api/v1/hvac` request per cycle, followed by individual `POST /api/v1/iaq` requests for each positive `systemID` using `iaqsensorID: 0`. Requests remain serialized. No other API behavior is changed.
+> **Experimental test: `1.9.1-lab.25`.** Local API polling is configured with a slider from 5 to 60 seconds (1-second steps); the default remains 60 seconds. This allows controlled tests below 30 seconds. HVAC polling remains one `POST /api/v1/hvac` request per cycle, followed by individual `POST /api/v1/iaq` requests for each positive `systemID` using `iaqsensorID: 0`. Requests remain serialized. The Cloud API options are unchanged.
 >
 > **Known IAQ limitation:** on a tested WebServer running Local API `1.80` and firmware `4.21`, IAQ requests for different system IDs returned identical measurement fields. This behavior was reproduced with direct GET and POST requests; the integration exposes the values returned by the WebServer and cannot guarantee independent AirQ readings on this device/firmware combination.
 
@@ -30,7 +30,7 @@ Version `1.9.1` improves reliability, configuration and entity availability for 
 - Cloud write actions are disabled.
 - Local API can be discovered automatically through Zeroconf or configured manually by IP.
 - Cloud entries can request credential renewal from Home Assistant.
-- Local API polling uses the fixed HTTP endpoint and a conservative 60-second minimum interval.
+- Local API polling uses the fixed HTTP endpoint and a configurable 5–60-second interval (60 seconds by default).
 - Each entity's availability reflects the state of the source providing its data.
 - The default Cloud polling interval is `30` seconds.
 - Cloud clamp power uses the correct watt scale. Hourly energy readings are
@@ -76,7 +76,7 @@ Important: controllers such as Flexa 3 by themselves may not expose the Local RE
 
 ### HACS
 
-For this interval test, add `JoC4S/airzone_control-lab` as a custom repository in HACS, enable pre-releases and install `1.9.1-lab.24`. This is a laboratory build, not the stable release.
+For this interval test, add `JoC4S/airzone_control-lab` as a custom repository in HACS, enable pre-releases and install `1.9.1-lab.25`. This is a laboratory build, not the stable release.
 
 ### Manual
 
@@ -158,7 +158,7 @@ Common options:
 - Logical zone groups.
 - Cloud profile and category/device filters for Cloud entries.
 
-For this experimental Local API build, the configurable minimum is `30` seconds; the default remains `60` seconds. The Cloud API minimum remains `15` seconds and its default remains `30` seconds.
+For this experimental Local API build, the options form provides a slider from `5` to `60` seconds in 1-second steps; the default remains `60` seconds. Cloud API interval settings are unchanged.
 
 Saving options reloads the integration automatically.
 

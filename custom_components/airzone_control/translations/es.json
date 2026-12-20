@@ -469,7 +469,7 @@
       }
     },
     "error": {
-      "invalid_scan_interval": "Intervalo de sondeo no válido. Usa entre 5 y 300 segundos en local o entre 15 y 300 en Cloud.",
+      "invalid_scan_interval": "Intervalo de sondeo no válido. Usa entre 5 y 60 segundos en local o entre 15 y 300 en Cloud.",
       "invalid_json": "JSON no válido. Cada grupo necesita nombre, identificador único y zonas con formato sistema/zona.",
       "no_devices": "Selecciona al menos un dispositivo Cloud para este perfil."
     }

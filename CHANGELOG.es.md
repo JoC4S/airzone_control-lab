@@ -2,6 +2,21 @@
 
 # Historial de Cambios
 
+## 1.9.1-lab.25 - Slider de intervalo de sondeo Local API
+
+### Modificado
+
+- Se sustituye el campo numérico del intervalo Local API por un slider de 5 a 60 segundos, en pasos de 1 segundo.
+- Se mantiene el intervalo predeterminado Local API en 60 segundos.
+- El rango de 5–60 segundos se aplica tanto en el formulario de opciones como en el coordinador Local.
+- La configuración y el comportamiento del coordinador Cloud API permanecen sin cambios.
+- Se mantienen el flujo de peticiones secuenciales y los endpoints y payloads HVAC/IAQ existentes.
+
+### Validación
+
+- La validación automática debe superarse antes de probarlo con el WebServer físico.
+- El ajuste de 5 segundos es un límite para pruebas, no una recomendación de funcionamiento permanente.
+
 ## 1.9.1-lab.24 - Prueba de sondeo Local API a 30 segundos
 
 ### Modificado

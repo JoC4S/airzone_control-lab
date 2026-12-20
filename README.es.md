@@ -2,7 +2,7 @@
 
 # Airzone Control para Home Assistant
 
-> **Prueba experimental: `1.9.1-lab.24`.** Esta prueba reduce de 60 a 30 segundos el intervalo mínimo configurable de sondeo Local API. El valor predeterminado se mantiene en 60 segundos; hay que seleccionar manualmente 30 segundos en las opciones de la integración para realizar la prueba. El sondeo HVAC sigue realizando una petición `POST /api/v1/hvac` por ciclo, seguida de peticiones `POST /api/v1/iaq` individuales para cada `systemID` positivo con `iaqsensorID: 0`. Las peticiones siguen siendo secuenciales. No se modifica ningún otro comportamiento de la API.
+> **Prueba experimental: `1.9.1-lab.25`.** El sondeo Local API se configura mediante un slider de 5 a 60 segundos, con pasos de 1 segundo; el valor predeterminado se mantiene en 60 segundos. Esto permite realizar pruebas controladas por debajo de 30 segundos. El sondeo HVAC sigue realizando una petición `POST /api/v1/hvac` por ciclo, seguida de peticiones `POST /api/v1/iaq` individuales para cada `systemID` positivo con `iaqsensorID: 0`. Las peticiones siguen siendo secuenciales. Las opciones de Cloud API no cambian.
 >
 > **Limitación IAQ conocida:** en un WebServer probado con Local API `1.80` y firmware `4.21`, las consultas IAQ para distintos identificadores de sistema devolvieron campos de medición idénticos. Este comportamiento se reprodujo mediante peticiones GET y POST directas; la integración expone los valores recibidos del WebServer y no puede garantizar lecturas AirQ independientes en esta combinación de equipo y firmware.
 
@@ -30,7 +30,7 @@ La versión `1.9.1` mejora la fiabilidad, la configuración y la disponibilidad 
 - La escritura Cloud está desactivada.
 - Local API puede descubrirse automáticamente mediante Zeroconf o configurarse manualmente por IP.
 - Las entradas Cloud pueden solicitar la renovación de credenciales desde Home Assistant.
-- El sondeo Local API utiliza el endpoint HTTP fijo y un intervalo mínimo conservador de 60 segundos.
+- El sondeo Local API utiliza el endpoint HTTP fijo y un intervalo configurable de 5 a 60 segundos (60 segundos por defecto).
 - La disponibilidad de cada entidad refleja el estado de la fuente que proporciona sus datos.
 - El intervalo de sondeo Cloud por defecto es de `30` segundos.
 - La potencia de la pinza Cloud usa la escala correcta en vatios. Las lecturas
@@ -77,7 +77,7 @@ Importante: controladoras como Flexa 3 por sí solas pueden no exponer la API RE
 
 ### HACS
 
-Para esta prueba de intervalo, añade `JoC4S/airzone_control-lab` como repositorio personalizado en HACS, habilita las versiones preliminares e instala `1.9.1-lab.24`. Es una versión de laboratorio, no la versión estable.
+Para esta prueba de intervalo, añade `JoC4S/airzone_control-lab` como repositorio personalizado en HACS, habilita las versiones preliminares e instala `1.9.1-lab.25`. Es una versión de laboratorio, no la versión estable.
 
 ### Manual
 
@@ -159,7 +159,7 @@ Opciones habituales:
 - Grupos lógicos de zonas.
 - Perfil Cloud y filtros de categoría/dispositivo para entradas Cloud.
 
-En esta versión experimental, el intervalo mínimo configurable de Local API es de `30` segundos y el valor predeterminado se mantiene en `60` segundos. El mínimo de Cloud API sigue siendo `15` segundos y su valor predeterminado continúa en `30` segundos.
+En esta versión experimental, el formulario de opciones muestra un slider de `5` a `60` segundos, en pasos de 1 segundo; el valor predeterminado se mantiene en `60` segundos. La configuración de intervalo de Cloud API no cambia.
 
 Al guardar opciones, la integración se recarga automáticamente.
 

@@ -469,7 +469,7 @@
       }
     },
     "error": {
-      "invalid_scan_interval": "Invalid scan interval. Use 5 to 300 seconds locally or 15 to 300 for Cloud.",
+      "invalid_scan_interval": "Invalid scan interval. Use 5 to 60 seconds locally or 15 to 300 for Cloud.",
       "invalid_json": "Invalid JSON. Each group needs a name, a unique identifier, and system/zone references.",
       "no_devices": "Select at least one Cloud device for this profile."
     }

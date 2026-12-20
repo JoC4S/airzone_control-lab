@@ -10,7 +10,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import DOMAIN, DEFAULT_HOST, DEFAULT_PORT, DEFAULT_SCAN_INTERVAL
+from .const import (
+    DOMAIN,
+    DEFAULT_HOST,
+    DEFAULT_PORT,
+    DEFAULT_SCAN_INTERVAL,
+    MIN_LOCAL_SCAN_INTERVAL,
+    MAX_LOCAL_SCAN_INTERVAL,
+)
 from .airzone_http import AirzoneHttpClient, AirzoneHttpError
 from .api_modes import allowed_hvac_modes_for_zone, HVAC_TO_API_MODE
 from .write_policy import allowed_zone_speeds, allowed_zone_stages
@@ -95,7 +102,14 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         self._http_client = AirzoneHttpClient()
         self._request_lock = asyncio.Lock()
         self._request_number = 0
-        scan_seconds = max(30, int(scan_interval or DEFAULT_SCAN_INTERVAL))
+        requested_scan_seconds = int(scan_interval or DEFAULT_SCAN_INTERVAL)
+        if self._host == "cloud":
+            scan_seconds = max(30, requested_scan_seconds)
+        else:
+            scan_seconds = min(
+                MAX_LOCAL_SCAN_INTERVAL,
+                max(MIN_LOCAL_SCAN_INTERVAL, requested_scan_seconds),
+            )
 
         super().__init__(
             hass,

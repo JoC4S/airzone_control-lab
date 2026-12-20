@@ -2,6 +2,21 @@
 
 # Changelog
 
+## 1.9.1-lab.25 - Local API polling interval slider
+
+### Changed
+
+- Replaced the Local API scan-interval numeric field with a slider from 5 to 60 seconds, in 1-second steps.
+- Kept the Local API default interval at 60 seconds.
+- Enforced the 5–60-second range in the Local coordinator as well as in the options form.
+- Left Cloud API scan-interval options and coordinator behavior unchanged.
+- Kept the existing serialized request flow and the HVAC/IAQ endpoints and payloads unchanged.
+
+### Validation
+
+- Automated validation must pass before testing on the physical WebServer.
+- The 5-second setting is a test boundary, not a recommendation for permanent operation.
+
 ## 1.9.1-lab.24 - Local API 30-second polling interval test
 
 ### Changed

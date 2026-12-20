@@ -48,6 +48,8 @@ from .const import (
     DEFAULT_HOST,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
+    MIN_LOCAL_SCAN_INTERVAL,
+    MAX_LOCAL_SCAN_INTERVAL,
     DOMAIN,
 )
 from .coordinator import AirzoneCoordinator
@@ -879,8 +881,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
 
         is_cloud = self._entry.data.get(CONF_CONNECTION_TYPE, CONNECTION_TYPE_LOCAL) == CONNECTION_TYPE_CLOUD
         default_scan = DEFAULT_CLOUD_SCAN_INTERVAL if is_cloud else DEFAULT_SCAN_INTERVAL
-        min_scan = 15 if is_cloud else 30
-        current_scan = self._entry.options.get(CONF_SCAN_INTERVAL, default_scan)
+        min_scan = 15 if is_cloud else MIN_LOCAL_SCAN_INTERVAL
+        max_scan = 300 if is_cloud else MAX_LOCAL_SCAN_INTERVAL
+        current_scan = int(self._entry.options.get(CONF_SCAN_INTERVAL, default_scan) or default_scan)
+        if not is_cloud:
+            current_scan = min(max_scan, max(min_scan, current_scan))
         current_groups = self._entry.options.get(CONF_GROUPS, []) or []
         current_cloud_profile = _infer_cloud_profile(dict(self._entry.options), dict(self._entry.data))
         current_cloud_categories = self._entry.options.get(
@@ -911,7 +916,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             scan_val = user_input.get(CONF_SCAN_INTERVAL, current_scan)
             try:
                 new_scan = int(scan_val)
-                if new_scan < min_scan or new_scan > 300:
+                if new_scan < min_scan or new_scan > max_scan:
                     errors["scan_interval"] = "invalid_scan_interval"
             except Exception:
                 errors["scan_interval"] = "invalid_scan_interval"
@@ -1014,12 +1019,23 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             except Exception:
                 groups_default_json = "[]"
 
-        schema_dict: dict[Any, Any] = {
-            vol.Required(CONF_SCAN_INTERVAL, default=current_scan): vol.All(
+        schema_dict: dict[Any, Any] = {}
+        scan_interval_key = vol.Required(CONF_SCAN_INTERVAL, default=current_scan)
+        if is_cloud:
+            schema_dict[scan_interval_key] = vol.All(
                 int,
-                vol.Range(min=min_scan, max=300),
-            ),
-        }
+                vol.Range(min=min_scan, max=max_scan),
+            )
+        else:
+            schema_dict[scan_interval_key] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=MIN_LOCAL_SCAN_INTERVAL,
+                    max=MAX_LOCAL_SCAN_INTERVAL,
+                    step=1,
+                    mode=selector.NumberSelectorMode.SLIDER,
+                    unit_of_measurement="s",
+                )
+            )
 
         if is_cloud:
             schema_dict[
