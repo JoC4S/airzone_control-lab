@@ -21,6 +21,7 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 serialize_hvac_command = MODULE.serialize_hvac_command
 periodic_refresh_overlapped_command = MODULE.periodic_refresh_overlapped_command
+hvac_readback_matches = MODULE.hvac_readback_matches
 
 
 class DummyCoordinator:
@@ -93,6 +94,26 @@ class HvacCommandLockTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(periodic_refresh_overlapped_command(4, 4, False))
         self.assertTrue(periodic_refresh_overlapped_command(4, 5, False))
         self.assertTrue(periodic_refresh_overlapped_command(4, 4, True))
+
+    def test_readback_requires_requested_power_state(self) -> None:
+        self.assertFalse(hvac_readback_matches({"on": 0}, {"on": 1}))
+        self.assertTrue(hvac_readback_matches({"on": "1"}, {"on": 1}))
+
+    def test_readback_requires_all_requested_fields(self) -> None:
+        self.assertFalse(
+            hvac_readback_matches(
+                {"on": 1, "mode": 2}, {"on": 1, "mode": 3}
+            )
+        )
+        self.assertTrue(
+            hvac_readback_matches(
+                {"on": "1", "mode": "3"}, {"on": 1, "mode": 3}
+            )
+        )
+
+    def test_readback_checks_setpoint_with_small_tolerance(self) -> None:
+        self.assertFalse(hvac_readback_matches({"setpoint": 18}, {"setpoint": 16.0}))
+        self.assertTrue(hvac_readback_matches({"setpoint": "16.02"}, {"setpoint": 16.0}))
 
 
 if __name__ == "__main__":

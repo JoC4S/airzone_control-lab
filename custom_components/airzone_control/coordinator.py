@@ -20,6 +20,7 @@ from .const import (
 )
 from .airzone_http import AirzoneHttpClient, AirzoneHttpError
 from .hvac_command_lock import (
+    hvac_readback_matches,
     periodic_refresh_overlapped_command,
     serialize_hvac_command,
 )
@@ -1223,17 +1224,64 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             command_generation = self._hvac_command_generation
             return await self._async_update_data_full(command_generation)
 
-    async def async_refresh_hvac_only(self) -> None:
-        """Refresh HVAC entities immediately after a write, without waiting for IAQ."""
+    async def async_refresh_hvac_only(
+        self,
+        expected_zone: tuple[int, int] | None = None,
+        expected_values: dict[str, int | float] | None = None,
+    ) -> None:
+        """Refresh HVAC after a write and wait for its requested state to appear."""
+        if (expected_zone is None) != (expected_values is None):
+            raise ValueError("expected_zone and expected_values must be provided together")
+
         self._pending_hvac_commands += 1
         try:
             async with self._data_refresh_lock:
-                try:
-                    hvac_payload = await self._fetch_hvac_all()
-                except Exception as err:
-                    raise UpdateFailed(f"HVAC post-write refresh error: {err}") from err
+                attempts = 8 if expected_values else 1
+                mapped = None
+                confirmed = expected_values is None
 
-                mapped = self._map_hvac_payload(hvac_payload)
+                for attempt in range(attempts):
+                    try:
+                        hvac_payload = await self._fetch_hvac_all()
+                        mapped = self._map_hvac_payload(hvac_payload)
+                    except Exception as err:
+                        if attempt == attempts - 1:
+                            raise UpdateFailed(
+                                f"HVAC post-write refresh error: {err}"
+                            ) from err
+                        _LOGGER.debug(
+                            "HVAC post-write readback attempt %s failed: %s",
+                            attempt + 1,
+                            type(err).__name__,
+                        )
+                    else:
+                        if expected_values is None or (
+                            expected_zone is not None
+                            and hvac_readback_matches(
+                                mapped.get(expected_zone), expected_values
+                            )
+                        ):
+                            confirmed = True
+                            break
+
+                        _LOGGER.debug(
+                            "HVAC post-write readback attempt %s/%s has not confirmed %s=%s",
+                            attempt + 1,
+                            attempts,
+                            expected_zone,
+                            expected_values,
+                        )
+
+                    if attempt < attempts - 1:
+                        await asyncio.sleep(0.5)
+
+                if not confirmed or mapped is None:
+                    raise HomeAssistantError(
+                        "Airzone acknowledged the HVAC write, but the subsequent "
+                        "HVAC readback did not confirm the requested state after "
+                        f"{attempts} attempts"
+                    )
+
                 self._update_system_profiles(mapped)
                 self.async_set_updated_data(self._build_airzone_data(mapped))
         finally:
@@ -1374,7 +1422,9 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_refresh_hvac_only()
+            await self.async_refresh_hvac_only(
+                (system_id, zone_id), {"setpoint": float(setpoint)}
+            )
         return result
 
     @serialize_hvac_command
@@ -1404,7 +1454,9 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_refresh_hvac_only()
+            await self.async_refresh_hvac_only(
+                (system_id, zone_id), {"on": int(on)}
+            )
         return result
 
     @serialize_hvac_command
@@ -1436,7 +1488,9 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_refresh_hvac_only()
+            await self.async_refresh_hvac_only(
+                (system_id, zone_id), {"on": 1, "mode": mode}
+            )
         return result
 
     @serialize_hvac_command

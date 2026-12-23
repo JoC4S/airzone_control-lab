@@ -27,6 +27,19 @@ Airzone Control (JoC4S) `1.10.0` promotes the tested development line to a stabl
 - GitHub Actions: Python compilation, HTTP transport tests and JSON manifest validation passed.
 - Installed and exercised in Home Assistant `2026.12.2`; manual tests on the installation observed improved response to HVAC commands. No quantitative latency benchmark was recorded.
 
+## 1.10.1-lab.29 - Confirm HVAC write readbacks before publishing state
+
+### Fixed
+
+- Setpoint, power and operating-mode writes now retry the immediate HVAC readback up to eight times at 500 ms intervals.
+- The coordinator publishes the post-write snapshot only after the target zone reports the requested setpoint, power state or mode.
+- If the WebServer does not confirm the requested state within the retry window, the write reports a confirmation error and the previous coordinator snapshot is retained instead of publishing an unconfirmed state.
+
+### Validation
+
+- GitHub Actions must pass Python compilation, the unit test suite and JSON manifest checks before physical-device testing.
+- The retry behavior and the WebServer's read-after-write timing still require verification on the real Local API installation.
+
 ## 1.10.1-lab.28 - Serialize climate state decisions with HVAC writes
 
 ### Fixed

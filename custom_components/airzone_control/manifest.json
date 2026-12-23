@@ -3,7 +3,7 @@
   "name": "Airzone Control (JoC4S)",
   "documentation": "https://github.com/JoC4S/airzone_control-lab",
   "issue_tracker": "https://github.com/JoC4S/airzone_control-lab/issues",
-  "version": "1.10.1-lab.28",
+  "version": "1.10.1-lab.29",
   "requirements": [],
   "codeowners": [
     "@tecnoyfoto"

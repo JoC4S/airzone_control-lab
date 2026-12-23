@@ -27,6 +27,19 @@ Airzone Control (JoC4S) `1.10.0` convierte en versión estable la línea de desa
 - GitHub Actions: compilación Python, pruebas del transporte HTTP y validación de manifiestos JSON superadas.
 - Instalación y pruebas funcionales en Home Assistant `2026.12.2`; las pruebas manuales en la instalación mostraron una mejora de respuesta de las órdenes HVAC. No se registró una medición cuantitativa de latencia.
 
+## 1.10.1-lab.29 - Confirmación de lecturas HVAC antes de publicar el estado
+
+### Corregido
+
+- Las escrituras de consigna, encendido y modo repiten la lectura HVAC inmediata hasta ocho veces, con intervalos de 500 ms.
+- El coordinador solo publica la instantánea posterior a la escritura cuando la zona devuelve la consigna, el estado de encendido o el modo solicitados.
+- Si el WebServer no confirma el estado solicitado dentro del intervalo de reintentos, la escritura informa de un error de confirmación y se conserva la instantánea anterior del coordinador en lugar de publicar un estado no confirmado.
+
+### Validación
+
+- GitHub Actions debe superar la compilación Python, las pruebas unitarias y la validación de manifiestos JSON antes de probar el equipo físico.
+- El comportamiento de los reintentos y el tiempo de actualización de lectura tras escritura del WebServer todavía deben verificarse en la instalación Local API real.
+
 ## 1.10.1-lab.28 - Serialización de decisiones de estado con las escrituras HVAC
 
 ### Corregido
