@@ -27,6 +27,19 @@ Airzone Control (JoC4S) `1.10.0` promotes the tested development line to a stabl
 - GitHub Actions: Python compilation, HTTP transport tests and JSON manifest validation passed.
 - Installed and exercised in Home Assistant `2026.12.2`; manual tests on the installation observed improved response to HVAC commands. No quantitative latency benchmark was recorded.
 
+## 1.10.1-lab.28 - Serialize climate state decisions with HVAC writes
+
+### Fixed
+
+- Zone climate ON/OFF and mode actions no longer skip a request based on the entity's cached coordinator snapshot before entering the serialized HVAC command queue.
+- The coordinator validates that the zone exists and that its current mode is known before enabling it, after earlier queued commands have completed and refreshed the state.
+- Repeated requests may result in an idempotent one-zone write; payload allow-lists and response validation remain unchanged.
+
+### Validation
+
+- GitHub Actions must pass Python compilation, the unit test suite and JSON manifest checks before physical-device testing.
+- Rapid ON/OFF sequencing and preservation of the setpoint across power transitions still require verification against the Local API WebServer in Home Assistant.
+
 ## 1.10.1-lab.27 - Serialized HVAC commands and periodic refresh protection
 
 ### Changed

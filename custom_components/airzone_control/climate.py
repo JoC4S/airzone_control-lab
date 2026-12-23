@@ -324,41 +324,27 @@ class AirzoneZoneClimate(CoordinatorEntity[AirzoneCoordinator], ClimateEntity):
             raise HomeAssistantError("Airzone zone is not available")
 
         if hvac_mode == HVACMode.OFF:
-            if _zone_is_on(z):
-                await self.coordinator.async_set_zone_power(
-                    self._system_id, self._zone_id, False
-                )
+            await self.coordinator.async_set_zone_power(
+                self._system_id, self._zone_id, False
+            )
             return
 
-        allowed_modes = allowed_hvac_modes_for_zone(z)
-        if hvac_mode not in allowed_modes:
-            raise HomeAssistantError(
-                "The requested HVAC mode is not advertised as supported for this zone"
-            )
-
+        # The coordinator checks the latest advertised modes after this request
+        # enters the serialized HVAC command queue.
         code = HVAC_TO_API_MODE.get(hvac_mode)
         if code is None:
             raise HomeAssistantError("The requested HVAC mode has no Airzone API mapping")
-        current_code = z.get("mode")
-        try:
-            is_same_mode = int(current_code) == code
-        except (TypeError, ValueError):
-            is_same_mode = False
-        if _zone_is_on(z) and is_same_mode:
-            return
         await self.coordinator.async_set_zone_mode(
             self._system_id, self._zone_id, code
         )
     async def async_turn_on(self) -> None:
-        z = self._zone()
-        if z is None or power_control_hvac_mode_for_zone(z) is None:
-            raise HomeAssistantError("Cannot safely enable the zone because its current mode is unknown")
-        if not _zone_is_on(z):
-            await self.coordinator.async_set_zone_power(
-                self._system_id,
-                self._zone_id,
-                True,
-            )
+        # Never skip a command based on a cached state that may predate a
+        # different HVAC write already waiting in the coordinator queue.
+        await self.coordinator.async_set_zone_power(
+            self._system_id,
+            self._zone_id,
+            True,
+        )
 
     async def async_turn_off(self) -> None:
         await self.coordinator.async_set_zone_power(

@@ -23,7 +23,11 @@ from .hvac_command_lock import (
     periodic_refresh_overlapped_command,
     serialize_hvac_command,
 )
-from .api_modes import allowed_hvac_modes_for_zone, HVAC_TO_API_MODE
+from .api_modes import (
+    allowed_hvac_modes_for_zone,
+    power_control_hvac_mode_for_zone,
+    HVAC_TO_API_MODE,
+)
 from .write_policy import allowed_zone_speeds, allowed_zone_stages
 from .write_policy import (
     AirzoneWritePolicyError,
@@ -1383,6 +1387,16 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         request_refresh: bool = True,
     ) -> dict | list | None:
         """Write only the on/off state of one existing zone."""
+        # Validate against the latest coordinator state, after the command
+        # has acquired the serialization lock.
+        zone = self.get_zone(system_id, zone_id)
+        if zone is None:
+            raise HomeAssistantError("The requested Airzone zone is not present in the last HVAC read")
+        if on and power_control_hvac_mode_for_zone(zone) is None:
+            raise HomeAssistantError(
+                "Cannot safely enable the zone because its current mode is unknown"
+            )
+
         payload = build_zone_power_payload(system_id, zone_id, on)
         result = await self._put_json("/hvac", payload)
         try:
