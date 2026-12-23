@@ -27,6 +27,21 @@ Airzone Control (JoC4S) `1.10.0` promotes the tested development line to a stabl
 - GitHub Actions: Python compilation, HTTP transport tests and JSON manifest validation passed.
 - Installed and exercised in Home Assistant `2026.12.2`; manual tests on the installation observed improved response to HVAC commands. No quantitative latency benchmark was recorded.
 
+## 1.10.1-lab.32 - Preserve the target setpoint while a zone is OFF
+
+### Fixed
+
+- A power-off readback no longer replaces the last confirmed target setpoint with the fallback value returned by the Local API.
+- Periodic full HVAC snapshots retain that target while the zone remains OFF, so a later poll cannot roll Home Assistant back to the fallback value.
+- Turning a zone on validates both the power state and the retained setpoint when one is available. Switching from OFF to an operating mode performs the same setpoint check.
+- An explicit setpoint write while OFF remains authoritative after its own readback confirms the requested value.
+- The API continues to supply the other zone fields, including the separate heating and cooling setpoints.
+
+### Validation
+
+- GitHub Actions must pass Python compilation, the unit test suite and JSON manifest checks.
+- Physical-device testing must confirm that the displayed setpoint remains correct across OFF, repeated polling, setpoint changes while OFF and subsequent ON.
+
 ## 1.10.1-lab.31 - Preserve power state during setpoint-only updates
 
 ### Fixed

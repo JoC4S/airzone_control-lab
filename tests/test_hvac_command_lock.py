@@ -24,6 +24,7 @@ periodic_refresh_overlapped_command = MODULE.periodic_refresh_overlapped_command
 hvac_readback_matches = MODULE.hvac_readback_matches
 build_zone_readback_payload = MODULE.build_zone_readback_payload
 merge_hvac_zone_snapshot = MODULE.merge_hvac_zone_snapshot
+preserve_off_zone_setpoints = MODULE.preserve_off_zone_setpoints
 
 
 class DummyCoordinator:
@@ -223,6 +224,105 @@ class HvacCommandLockTests(unittest.IsolatedAsyncioTestCase):
         merged = merge_hvac_zone_snapshot(current, response)
 
         self.assertEqual(merged[(1, 2)]["on"], 1)
+
+
+    def test_off_snapshot_preserves_last_confirmed_setpoint(self) -> None:
+        current = {
+            (1, 1): {
+                "systemID": 1,
+                "zoneID": 1,
+                "on": 1,
+                "setpoint": 19.0,
+            }
+        }
+        updated = {
+            (1, 1): {
+                "systemID": 1,
+                "zoneID": 1,
+                "on": 0,
+                "setpoint": 17.0,
+                "heatsetpoint": 17.0,
+                "coolsetpoint": 17.0,
+            }
+        }
+
+        result = preserve_off_zone_setpoints(current, updated)
+
+        self.assertEqual(result[(1, 1)]["setpoint"], 19.0)
+        self.assertEqual(result[(1, 1)]["heatsetpoint"], 17.0)
+        self.assertEqual(result[(1, 1)]["coolsetpoint"], 17.0)
+        self.assertEqual(result[(1, 1)]["on"], 0)
+        self.assertEqual(current[(1, 1)]["setpoint"], 19.0)
+
+    def test_off_power_readback_preserves_cached_setpoint(self) -> None:
+        current = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 1, "setpoint": 19.0}
+        }
+        off_readback = {
+            "systemID": 1,
+            "zoneID": 1,
+            "on": 0,
+            "setpoint": 17.0,
+        }
+
+        merged = merge_hvac_zone_snapshot(
+            current,
+            off_readback,
+            preserve_fields=("setpoint",),
+        )
+
+        self.assertEqual(merged[(1, 1)]["on"], 0)
+        self.assertEqual(merged[(1, 1)]["setpoint"], 19.0)
+
+    def test_repeated_off_poll_keeps_preserved_setpoint(self) -> None:
+        current = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 0, "setpoint": 19.0}
+        }
+        updated = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 0, "setpoint": 17.0}
+        }
+
+        result = preserve_off_zone_setpoints(current, updated)
+
+        self.assertEqual(result[(1, 1)]["setpoint"], 19.0)
+
+    def test_explicitly_updated_off_setpoint_is_retained_by_next_poll(self) -> None:
+        current = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 0, "setpoint": 21.0}
+        }
+        updated = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 0, "setpoint": 17.0}
+        }
+
+        result = preserve_off_zone_setpoints(current, updated)
+
+        self.assertEqual(result[(1, 1)]["setpoint"], 21.0)
+
+    def test_active_snapshot_uses_webserver_setpoint(self) -> None:
+        current = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 0, "setpoint": 19.0}
+        }
+        updated = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 1, "setpoint": 18.0}
+        }
+
+        result = preserve_off_zone_setpoints(current, updated)
+
+        self.assertEqual(result[(1, 1)]["setpoint"], 18.0)
+
+    def test_off_setpoint_preservation_does_not_change_other_zones(self) -> None:
+        current = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 1, "setpoint": 19.0}
+        }
+        updated = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 0, "setpoint": 17.0},
+            (1, 2): {"systemID": 1, "zoneID": 2, "on": 0, "setpoint": 16.0},
+        }
+
+        result = preserve_off_zone_setpoints(current, updated)
+
+        self.assertEqual(result[(1, 1)]["setpoint"], 19.0)
+        self.assertEqual(result[(1, 2)]["setpoint"], 16.0)
 
 
 if __name__ == "__main__":

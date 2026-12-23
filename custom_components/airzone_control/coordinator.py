@@ -23,6 +23,7 @@ from .hvac_command_lock import (
     build_zone_readback_payload,
     hvac_readback_matches,
     merge_hvac_zone_snapshot,
+    preserve_off_zone_setpoints,
     periodic_refresh_overlapped_command,
     serialize_hvac_command,
 )
@@ -1321,9 +1322,13 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                             and hvac_readback_matches(actual_zone, expected_values)
                         ):
                             preserve_fields = (
-                                ()
-                                if "on" in expected_values
-                                else ("on",)
+                                ("setpoint",)
+                                if expected_values.get("on") == 0
+                                else (
+                                    ()
+                                    if "on" in expected_values
+                                    else ("on",)
+                                )
                             )
                             mapped = merge_hvac_zone_snapshot(
                                 self.data,
@@ -1482,6 +1487,9 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             return self.data
 
         # 4) Perfiles de sistema
+        # While a zone is OFF, the Local API may report a stale/fallback
+        # setpoint. Keep the last confirmed target until the zone is active again.
+        mapped = preserve_off_zone_setpoints(self.data, mapped)
         self._update_system_profiles(mapped)
 
         # El perfil de laboratorio no ejecuta automatismos de escritura.
@@ -1552,8 +1560,11 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
+            expected_values: dict[str, int | float | str] = {"on": int(on)}
+            if on and zone.get("setpoint") is not None:
+                expected_values["setpoint"] = float(zone["setpoint"])
             await self.async_refresh_hvac_only(
-                (system_id, zone_id), {"on": int(on)}
+                (system_id, zone_id), expected_values
             )
         return result
 
@@ -1586,8 +1597,18 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
+            expected_values: dict[str, int | float | str] = {
+                "on": 1,
+                "mode": mode,
+            }
+            try:
+                zone_was_off = int(zone.get("on", 1)) == 0
+            except (TypeError, ValueError):
+                zone_was_off = False
+            if zone_was_off and zone.get("setpoint") is not None:
+                expected_values["setpoint"] = float(zone["setpoint"])
             await self.async_refresh_hvac_only(
-                (system_id, zone_id), {"on": 1, "mode": mode}
+                (system_id, zone_id), expected_values
             )
         return result
 

@@ -27,6 +27,21 @@ Airzone Control (JoC4S) `1.10.0` convierte en versión estable la línea de desa
 - GitHub Actions: compilación Python, pruebas del transporte HTTP y validación de manifiestos JSON superadas.
 - Instalación y pruebas funcionales en Home Assistant `2026.12.2`; las pruebas manuales en la instalación mostraron una mejora de respuesta de las órdenes HVAC. No se registró una medición cuantitativa de latencia.
 
+## 1.10.1-lab.32 - Conservación de la consigna objetivo con la zona apagada
+
+### Corregido
+
+- La lectura posterior al apagado ya no sustituye la última consigna objetivo confirmada por el valor alternativo que devuelve la Local API.
+- Las lecturas HVAC periódicas completas conservan esa consigna mientras la zona permanece apagada, evitando que una consulta posterior haga retroceder el valor de Home Assistant.
+- Al encender una zona se verifican tanto el estado de encendido como la consigna conservada, cuando está disponible. El cambio de OFF a un modo de funcionamiento realiza la misma comprobación.
+- Una escritura explícita de consigna con la zona apagada sigue siendo la referencia después de que su propia lectura confirme el valor solicitado.
+- Los demás campos de la zona, incluidas las consignas separadas de calefacción y refrigeración, siguen procediendo de la API.
+
+### Validación
+
+- GitHub Actions debe superar la compilación Python, las pruebas unitarias y la validación de manifiestos JSON.
+- La prueba en el equipo físico debe confirmar que la consigna se conserva tras apagar, consultar periódicamente, modificarla con la zona apagada y volver a encender.
+
 ## 1.10.1-lab.31 - Conservación del estado de encendido al modificar solo la consigna
 
 ### Corregido

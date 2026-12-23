@@ -111,3 +111,33 @@ def merge_hvac_zone_snapshot(
     merged_zone.update(preserved)
     merged[zone_key] = merged_zone
     return merged
+
+
+
+def preserve_off_zone_setpoints(
+    current_data: dict[tuple[int, int], dict] | None,
+    updated_data: dict[tuple[int, int], dict],
+) -> dict[tuple[int, int], dict]:
+    """Keep the last confirmed target setpoint while a zone is OFF.
+
+    Some Local API readbacks report a fallback setpoint after power-off even
+    though the target accepted while the zone was active remains stored by the
+    controller. Explicit setpoint writes update the cached value first; this
+    helper carries that value through subsequent full HVAC polls while OFF.
+    """
+    current = current_data or {}
+    preserved: dict[tuple[int, int], dict] = {}
+
+    for zone_key, updated_zone in updated_data.items():
+        zone = dict(updated_zone)
+        previous_zone = current.get(zone_key)
+        if isinstance(previous_zone, dict) and previous_zone.get("setpoint") is not None:
+            try:
+                zone_is_off = int(zone.get("on", 1)) == 0
+            except (TypeError, ValueError):
+                zone_is_off = False
+            if zone_is_off:
+                zone["setpoint"] = previous_zone["setpoint"]
+        preserved[zone_key] = zone
+
+    return preserved
