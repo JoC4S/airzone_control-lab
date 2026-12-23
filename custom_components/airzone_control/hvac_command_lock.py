@@ -33,7 +33,7 @@ def periodic_refresh_overlapped_command(
 
 def hvac_readback_matches(
     zone_data: dict | None,
-    expected_values: dict[str, int | float],
+    expected_values: dict[str, int | float | str],
 ) -> bool:
     """Return whether a zone readback confirms all requested HVAC fields."""
     if not isinstance(zone_data, dict):
@@ -44,7 +44,10 @@ def hvac_readback_matches(
         if actual is None:
             return False
         try:
-            if isinstance(expected, int) and not isinstance(expected, bool):
+            if isinstance(expected, str):
+                if str(actual).casefold() != expected.casefold():
+                    return False
+            elif isinstance(expected, int) and not isinstance(expected, bool):
                 if int(actual) != expected:
                     return False
             else:

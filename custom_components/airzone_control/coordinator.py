@@ -1286,7 +1286,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
     async def async_refresh_hvac_only(
         self,
         expected_zone: tuple[int, int] | None = None,
-        expected_values: dict[str, int | float] | None = None,
+        expected_values: dict[str, int | float | str] | None = None,
     ) -> None:
         """Confirm a write from a scoped zone read without replacing other zones."""
         if (expected_zone is None) != (expected_values is None):

@@ -117,6 +117,14 @@ class HvacCommandLockTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(hvac_readback_matches({"setpoint": 18}, {"setpoint": 16.0}))
         self.assertTrue(hvac_readback_matches({"setpoint": "16.02"}, {"setpoint": 16.0}))
 
+    def test_readback_supports_textual_fields(self) -> None:
+        self.assertTrue(
+            hvac_readback_matches({"eco_adapt": "OFF"}, {"eco_adapt": "off"})
+        )
+        self.assertFalse(
+            hvac_readback_matches({"eco_adapt": "eco"}, {"eco_adapt": "off"})
+        )
+
     def test_scoped_readback_payload_requires_positive_identifiers(self) -> None:
         self.assertEqual(
             build_zone_readback_payload(1, 3),
