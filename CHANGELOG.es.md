@@ -4,6 +4,8 @@
 
 ## 1.10.1 - Conservación de la consigna objetivo con la zona apagada
 
+Esta versión estable incorpora la corrección de conservación de consigna validada en la instalación real.
+
 ### Corregido
 
 - La lectura posterior al apagado ya no sustituye la última consigna objetivo confirmada por el valor alternativo que devuelve la Local API.
@@ -11,8 +13,6 @@
 - Al encender una zona se verifican tanto el estado de encendido como la consigna conservada, cuando está disponible. El cambio de OFF a un modo de funcionamiento realiza la misma comprobación.
 - Una escritura explícita de consigna con la zona apagada sigue siendo la referencia después de que su propia lectura confirme el valor solicitado.
 - Los demás campos de la zona, incluidas las consignas separadas de calefacción y refrigeración, siguen procediendo de la API.
-
-Esta versión estable incorpora la corrección de conservación de consigna validada en la instalación real.
 
 ### Validación
 

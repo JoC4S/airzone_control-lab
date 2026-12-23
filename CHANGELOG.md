@@ -4,6 +4,8 @@
 
 ## 1.10.1 - Preserve the target setpoint while a zone is OFF
 
+This stable release includes the target-setpoint preservation fix validated on the physical installation.
+
 ### Fixed
 
 - A power-off readback no longer replaces the last confirmed target setpoint with the fallback value returned by the Local API.
@@ -11,8 +13,6 @@
 - Turning a zone on validates both the power state and the retained setpoint when one is available. Switching from OFF to an operating mode performs the same setpoint check.
 - An explicit setpoint write while OFF remains authoritative after its own readback confirms the requested value.
 - The API continues to supply the other zone fields, including the separate heating and cooling setpoints.
-
-This stable release includes the target-setpoint preservation fix validated on the physical installation.
 
 ### Validation
 
