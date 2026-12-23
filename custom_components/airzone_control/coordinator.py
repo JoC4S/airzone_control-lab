@@ -20,7 +20,9 @@ from .const import (
 )
 from .airzone_http import AirzoneHttpClient, AirzoneHttpError
 from .hvac_command_lock import (
+    build_zone_readback_payload,
     hvac_readback_matches,
+    merge_hvac_zone_snapshot,
     periodic_refresh_overlapped_command,
     serialize_hvac_command,
 )
@@ -232,6 +234,17 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             if path == "/hvac" and body == {"systemID": 0, "zoneID": 0}:
                 request_body = body
             elif (
+                path == "/hvac"
+                and isinstance(body, dict)
+                and frozenset(body) == frozenset({"systemID", "zoneID"})
+            ):
+                try:
+                    request_body = build_zone_readback_payload(
+                        body["systemID"], body["zoneID"]
+                    )
+                except ValueError as err:
+                    raise HomeAssistantError(str(err)) from err
+            elif (
                 path == "/iaq"
                 and isinstance(body, dict)
                 and frozenset(body) == frozenset({"systemID", "iaqsensorID"})
@@ -258,7 +271,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                 }
             else:
                 raise HomeAssistantError(
-                    "Only the fixed HVAC poll and positive per-sensor IAQ reads are permitted"
+                    "Only the all-zones HVAC poll, a positive-ID one-zone HVAC read, and positive per-sensor IAQ reads are permitted"
                 )
         elif method == "PUT":
             try:
@@ -423,6 +436,41 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             path,
             elapsed,
         )
+        if (
+            path == "/hvac"
+            and method in ("PUT", "POST")
+            and request_body != {"systemID": 0, "zoneID": 0}
+        ):
+            response_zones = self._extract_zone_list(payload)
+            response_summary = [
+                {
+                    key: zone[key]
+                    for key in (
+                        "systemID",
+                        "zoneID",
+                        "on",
+                        "setpoint",
+                        "heatsetpoint",
+                        "coolsetpoint",
+                        "mode",
+                        "speed",
+                        "heatstage",
+                        "coldstage",
+                        "eco_adapt",
+                        "aq_mode",
+                        "sleep",
+                    )
+                    if key in zone
+                }
+                for zone in response_zones
+            ]
+            _LOGGER.debug(
+                "Airzone HVAC transaction #%s %s request=%s response=%s",
+                request_number,
+                method,
+                request_body,
+                response_summary,
+            )
         return payload
 
     async def _get_json(self, path: str, params: dict | None = None) -> dict | list | None:
@@ -1021,6 +1069,17 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         self.transport_hvac = "EMPTY"
         return {"data": []}
 
+    async def _fetch_hvac_zone(self, system_id: int, zone_id: int) -> dict | list:
+        """Read back only the HVAC zone affected by the latest write."""
+        request = build_zone_readback_payload(system_id, zone_id)
+        payload = await self._post_json("/hvac", request)
+        if isinstance(payload, (dict, list)) and self._extract_zone_list(payload):
+            self.transport_hvac = f"POST({system_id}/{zone_id})"
+            return payload
+
+        self.transport_hvac = "EMPTY"
+        return {"data": []}
+
     async def _fetch_hvac_system(self, sid: int) -> dict | None:
         try:
             payload = await self._get_json("/hvac", params={"systemid": sid})
@@ -1229,47 +1288,80 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         expected_zone: tuple[int, int] | None = None,
         expected_values: dict[str, int | float] | None = None,
     ) -> None:
-        """Refresh HVAC after a write and wait for its requested state to appear."""
+        """Confirm a write from a scoped zone read without replacing other zones."""
         if (expected_zone is None) != (expected_values is None):
             raise ValueError("expected_zone and expected_values must be provided together")
 
         self._pending_hvac_commands += 1
         try:
             async with self._data_refresh_lock:
-                attempts = 8 if expected_values else 1
+                attempts = 8 if expected_zone is not None else 1
                 mapped = None
-                confirmed = expected_values is None
+                confirmed = False
+                command_generation = self._hvac_command_generation
 
                 for attempt in range(attempts):
                     try:
-                        hvac_payload = await self._fetch_hvac_all()
-                        mapped = self._map_hvac_payload(hvac_payload)
+                        if expected_zone is None:
+                            # Explicit unscoped refresh callers retain the full HVAC poll.
+                            hvac_payload = await self._fetch_hvac_all()
+                            mapped = self._map_hvac_payload(hvac_payload)
+                            confirmed = True
+                            break
+
+                        hvac_payload = await self._fetch_hvac_zone(*expected_zone)
+                        readback_zones = self._map_zones(
+                            self._extract_zone_list(hvac_payload)
+                        )
+                        actual_zone = readback_zones.get(expected_zone)
+
+                        if (
+                            actual_zone is not None
+                            and expected_values is not None
+                            and hvac_readback_matches(actual_zone, expected_values)
+                        ):
+                            mapped = merge_hvac_zone_snapshot(
+                                self.data,
+                                actual_zone,
+                            )
+                            confirmed = True
+                            _LOGGER.debug(
+                                "HVAC command generation %s confirmed zone %s after scoped readback attempt %s/%s",
+                                command_generation,
+                                expected_zone,
+                                attempt + 1,
+                                attempts,
+                            )
+                            break
+
+                        actual_values = (
+                            {
+                                key: actual_zone.get(key)
+                                for key in expected_values
+                                if key in actual_zone
+                            }
+                            if actual_zone is not None and expected_values is not None
+                            else None
+                        )
+                        _LOGGER.debug(
+                            "HVAC command generation %s scoped readback attempt %s/%s for zone %s: expected=%s actual=%s",
+                            command_generation,
+                            attempt + 1,
+                            attempts,
+                            expected_zone,
+                            expected_values,
+                            actual_values,
+                        )
                     except Exception as err:
                         if attempt == attempts - 1:
                             raise UpdateFailed(
                                 f"HVAC post-write refresh error: {err}"
                             ) from err
                         _LOGGER.debug(
-                            "HVAC post-write readback attempt %s failed: %s",
-                            attempt + 1,
-                            type(err).__name__,
-                        )
-                    else:
-                        if expected_values is None or (
-                            expected_zone is not None
-                            and hvac_readback_matches(
-                                mapped.get(expected_zone), expected_values
-                            )
-                        ):
-                            confirmed = True
-                            break
-
-                        _LOGGER.debug(
-                            "HVAC post-write readback attempt %s/%s has not confirmed %s=%s",
+                            "HVAC post-write scoped readback attempt %s/%s failed: %s",
                             attempt + 1,
                             attempts,
-                            expected_zone,
-                            expected_values,
+                            type(err).__name__,
                         )
 
                     if attempt < attempts - 1:
@@ -1278,8 +1370,8 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                 if not confirmed or mapped is None:
                     raise HomeAssistantError(
                         "Airzone acknowledged the HVAC write, but the subsequent "
-                        "HVAC readback did not confirm the requested state after "
-                        f"{attempts} attempts"
+                        "one-zone HVAC readback did not confirm the requested state "
+                        f"after {attempts} attempts"
                     )
 
                 self._update_system_profiles(mapped)
@@ -1517,7 +1609,9 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_refresh_hvac_only()
+            await self.async_refresh_hvac_only(
+                (system_id, zone_id), {"on": 1, "speed": speed}
+            )
         return result
 
     @serialize_hvac_command
@@ -1563,10 +1657,13 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         # but the response shape does not guarantee a zone data[0] object.
         # Verify the actual applied value with the normal, read-only HVAC poll.
         try:
-            await self.async_refresh_hvac_only()
+            await self.async_refresh_hvac_only(
+                (system_id, zone_id),
+                {"on": current_on, stage_field: stage},
+            )
         except Exception as err:
             raise HomeAssistantError(
-                "Airzone returned an acknowledgement for the stage write, but the subsequent HVAC readback failed"
+                "Airzone returned an acknowledgement for the stage write, but the subsequent one-zone HVAC readback failed"
             ) from err
 
         updated_zone = self.get_zone(system_id, zone_id)
@@ -1628,10 +1725,13 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             raise HomeAssistantError(str(err)) from err
 
         try:
-            await self.async_refresh_hvac_only()
+            await self.async_refresh_hvac_only(
+                (system_id, zone_id),
+                {"on": current_on, "eco_adapt": payload["eco_adapt"]},
+            )
         except Exception as err:
             raise HomeAssistantError(
-                "Airzone acknowledged the Eco-Adapt write, but the subsequent HVAC readback failed"
+                "Airzone acknowledged the Eco-Adapt write, but the subsequent one-zone HVAC readback failed"
             ) from err
 
         updated_zone = self.get_zone(system_id, zone_id)
@@ -1702,10 +1802,13 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             raise HomeAssistantError(str(err)) from err
 
         try:
-            await self.async_refresh_hvac_only()
+            await self.async_refresh_hvac_only(
+                (system_id, zone_id),
+                {"on": current_on, "aq_mode": payload["aq_mode"]},
+            )
         except Exception as err:
             raise HomeAssistantError(
-                "Airzone acknowledged the ionization mode write, but the subsequent HVAC readback failed"
+                "Airzone acknowledged the ionization mode write, but the subsequent one-zone HVAC readback failed"
             ) from err
 
         updated_zone = self.get_zone(system_id, zone_id)
@@ -1753,7 +1856,10 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         except AirzoneWritePolicyError as err:
             raise HomeAssistantError(str(err)) from err
         if request_refresh:
-            await self.async_refresh_hvac_only()
+            await self.async_refresh_hvac_only(
+                (system_id, zone_id),
+                {"on": current_on, "sleep": sleep},
+            )
         return result
 
     async def async_set_iaq_params(

@@ -27,6 +27,21 @@ Airzone Control (JoC4S) `1.10.0` promotes the tested development line to a stabl
 - GitHub Actions: Python compilation, HTTP transport tests and JSON manifest validation passed.
 - Installed and exercised in Home Assistant `2026.12.2`; manual tests on the installation observed improved response to HVAC commands. No quantitative latency benchmark was recorded.
 
+## 1.10.1-lab.30 - Confirm writes with a one-zone HVAC readback
+
+### Changed
+
+- After a one-zone HVAC PUT, the confirmation request now uses POST /api/v1/hvac with the exact positive systemID and zoneID for the affected zone.
+- The scoped response is merged into the existing coordinator snapshot; other zones and cached system/IAQ metadata are preserved.
+- The regular periodic all-zones HVAC and IAQ polling cycle remains unchanged.
+- Debug logs now record scoped HVAC PUT/POST request bodies, the relevant returned zone fields, and expected-versus-actual readback values.
+- The existing eight-attempt, 500 ms readback window is retained for writes that require confirmation.
+
+### Validation
+
+- GitHub Actions must pass Python compilation, the unit test suite and JSON manifest checks before physical-device testing.
+- The WebServer-specific POST response and rapid ON/OFF/setpoint behavior still require verification on the real Local API installation.
+
 ## 1.10.1-lab.29 - Confirm HVAC write readbacks before publishing state
 
 ### Fixed

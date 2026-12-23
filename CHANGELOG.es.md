@@ -27,6 +27,21 @@ Airzone Control (JoC4S) `1.10.0` convierte en versión estable la línea de desa
 - GitHub Actions: compilación Python, pruebas del transporte HTTP y validación de manifiestos JSON superadas.
 - Instalación y pruebas funcionales en Home Assistant `2026.12.2`; las pruebas manuales en la instalación mostraron una mejora de respuesta de las órdenes HVAC. No se registró una medición cuantitativa de latencia.
 
+## 1.10.1-lab.30 - Confirmación de órdenes mediante lectura HVAC de una sola zona
+
+### Modificado
+
+- Después de un PUT HVAC de una zona, la petición de confirmación utiliza POST /api/v1/hvac con el systemID y zoneID positivos de la zona afectada.
+- La respuesta específica se incorpora a la instantánea existente del coordinador; se conservan las demás zonas y los datos de sistema/IAQ almacenados.
+- El ciclo periódico de lectura HVAC de todas las zonas y de IAQ no cambia.
+- Los registros de depuración incluyen los cuerpos de las peticiones HVAC PUT/POST específicas, los campos relevantes de la zona devuelta y los valores esperados frente a los recibidos.
+- Se mantiene la ventana existente de ocho intentos, separados por 500 ms, para las escrituras que requieren confirmación.
+
+### Validación
+
+- GitHub Actions debe superar la compilación Python, las pruebas unitarias y la validación de manifiestos JSON antes de probar el equipo físico.
+- La respuesta POST del WebServer y el comportamiento ante cambios rápidos ON/OFF y de consigna todavía deben verificarse en la instalación Local API real.
+
 ## 1.10.1-lab.29 - Confirmación de lecturas HVAC antes de publicar el estado
 
 ### Corregido

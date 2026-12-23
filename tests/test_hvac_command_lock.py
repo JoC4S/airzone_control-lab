@@ -22,6 +22,8 @@ SPEC.loader.exec_module(MODULE)
 serialize_hvac_command = MODULE.serialize_hvac_command
 periodic_refresh_overlapped_command = MODULE.periodic_refresh_overlapped_command
 hvac_readback_matches = MODULE.hvac_readback_matches
+build_zone_readback_payload = MODULE.build_zone_readback_payload
+merge_hvac_zone_snapshot = MODULE.merge_hvac_zone_snapshot
 
 
 class DummyCoordinator:
@@ -114,6 +116,38 @@ class HvacCommandLockTests(unittest.IsolatedAsyncioTestCase):
     def test_readback_checks_setpoint_with_small_tolerance(self) -> None:
         self.assertFalse(hvac_readback_matches({"setpoint": 18}, {"setpoint": 16.0}))
         self.assertTrue(hvac_readback_matches({"setpoint": "16.02"}, {"setpoint": 16.0}))
+
+    def test_scoped_readback_payload_requires_positive_identifiers(self) -> None:
+        self.assertEqual(
+            build_zone_readback_payload(1, 3),
+            {"systemID": 1, "zoneID": 3},
+        )
+        with self.assertRaises(ValueError):
+            build_zone_readback_payload(0, 3)
+        with self.assertRaises(ValueError):
+            build_zone_readback_payload(1, 0)
+        with self.assertRaises(ValueError):
+            build_zone_readback_payload(True, 1)
+
+    def test_scoped_readback_merge_preserves_all_other_zones(self) -> None:
+        current = {
+            (1, 1): {"systemID": 1, "zoneID": 1, "on": 0},
+            (1, 2): {"systemID": 1, "zoneID": 2, "on": 1},
+            (2, 1): {"systemID": 2, "zoneID": 1, "on": 1},
+        }
+        updated = {
+            "systemID": 1,
+            "zoneID": 2,
+            "on": 0,
+            "setpoint": 16,
+        }
+
+        merged = merge_hvac_zone_snapshot(current, updated)
+
+        self.assertEqual(merged[(1, 1)], current[(1, 1)])
+        self.assertEqual(merged[(2, 1)], current[(2, 1)])
+        self.assertEqual(merged[(1, 2)], updated)
+        self.assertEqual(len(merged), 3)
 
 
 if __name__ == "__main__":

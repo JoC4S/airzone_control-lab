@@ -53,3 +53,48 @@ def hvac_readback_matches(
         except (TypeError, ValueError):
             return False
     return True
+
+
+
+def build_zone_readback_payload(system_id: int, zone_id: int) -> dict[str, int]:
+    """Build the documented Local API read request for exactly one HVAC zone."""
+    if isinstance(system_id, bool) or isinstance(zone_id, bool):
+        raise ValueError("Airzone system and zone identifiers must be integers")
+
+    try:
+        sid = int(system_id)
+        zid = int(zone_id)
+    except (TypeError, ValueError) as err:
+        raise ValueError("Airzone system and zone identifiers must be integers") from err
+
+    if sid <= 0 or zid <= 0:
+        raise ValueError("A scoped HVAC read requires positive systemID and zoneID")
+
+    if isinstance(system_id, float) and not system_id.is_integer():
+        raise ValueError("Airzone systemID must be a whole number")
+    if isinstance(zone_id, float) and not zone_id.is_integer():
+        raise ValueError("Airzone zoneID must be a whole number")
+
+    return {"systemID": sid, "zoneID": zid}
+
+
+def merge_hvac_zone_snapshot(
+    current_data: dict[tuple[int, int], dict] | None,
+    updated_zone: dict,
+) -> dict[tuple[int, int], dict]:
+    """Replace one zone in the cached snapshot while preserving every other zone."""
+    if not isinstance(updated_zone, dict):
+        raise ValueError("The HVAC readback must contain one zone object")
+
+    try:
+        sid = int(updated_zone.get("systemID"))
+        zid = int(updated_zone.get("zoneID"))
+    except (TypeError, ValueError) as err:
+        raise ValueError("The HVAC readback zone must include valid identifiers") from err
+
+    if sid <= 0 or zid <= 0:
+        raise ValueError("The HVAC readback zone identifiers must be positive")
+
+    merged = dict(current_data or {})
+    merged[(sid, zid)] = dict(updated_zone)
+    return merged
