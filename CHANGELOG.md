@@ -2,6 +2,23 @@
 
 # Changelog
 
+## 1.10.1 - Preserve the target setpoint while a zone is OFF
+
+### Fixed
+
+- A power-off readback no longer replaces the last confirmed target setpoint with the fallback value returned by the Local API.
+- Periodic full HVAC snapshots retain that target while the zone remains OFF, so a later poll cannot roll Home Assistant back to the fallback value.
+- Turning a zone on validates both the power state and the retained setpoint when one is available. Switching from OFF to an operating mode performs the same setpoint check.
+- An explicit setpoint write while OFF remains authoritative after its own readback confirms the requested value.
+- The API continues to supply the other zone fields, including the separate heating and cooling setpoints.
+
+This stable release includes the target-setpoint preservation fix validated on the physical installation.
+
+### Validation
+
+- GitHub Actions completed successfully: Python compilation, unit tests and JSON manifest validation.
+- Verified on the physical installation: setpoint change from 17 to 19 °C, power off, periodic refresh for more than 70 seconds, setpoint change while OFF (19 to 18 °C), a second periodic refresh for more than 70 seconds, and subsequent power on. Home Assistant retained OFF and the expected setpoint; after power-on, Home Assistant and the Blueface controller both showed ON and 18 °C.
+
 ## 1.10.0 - Stable release
 
 Airzone Control (JoC4S) `1.10.0` promotes the tested development line to a stable release.
@@ -26,21 +43,6 @@ Airzone Control (JoC4S) `1.10.0` promotes the tested development line to a stabl
 
 - GitHub Actions: Python compilation, HTTP transport tests and JSON manifest validation passed.
 - Installed and exercised in Home Assistant `2026.12.2`; manual tests on the installation observed improved response to HVAC commands. No quantitative latency benchmark was recorded.
-
-## 1.10.1-lab.32 - Preserve the target setpoint while a zone is OFF
-
-### Fixed
-
-- A power-off readback no longer replaces the last confirmed target setpoint with the fallback value returned by the Local API.
-- Periodic full HVAC snapshots retain that target while the zone remains OFF, so a later poll cannot roll Home Assistant back to the fallback value.
-- Turning a zone on validates both the power state and the retained setpoint when one is available. Switching from OFF to an operating mode performs the same setpoint check.
-- An explicit setpoint write while OFF remains authoritative after its own readback confirms the requested value.
-- The API continues to supply the other zone fields, including the separate heating and cooling setpoints.
-
-### Validation
-
-- GitHub Actions must pass Python compilation, the unit test suite and JSON manifest checks.
-- Physical-device testing must confirm that the displayed setpoint remains correct across OFF, repeated polling, setpoint changes while OFF and subsequent ON.
 
 ## 1.10.1-lab.31 - Preserve power state during setpoint-only updates
 
@@ -251,7 +253,6 @@ This release promotes the tested Airzone Control development line to the stable 
 
 - Antifreeze remains read-only through the documented Local API. No Home Assistant control is exposed until a compatible and verifiable write path is available.
 
-
 ## 1.9.1-lab.17 - Per-zone Antifreeze control
 
 ### Added
@@ -264,7 +265,6 @@ This release promotes the tested Airzone Control development line to the stable 
 ### Validation pending
 
 - Antifreeze writes are implemented by a community openHAB binding, but `antifreeze` is absent from the PUT parameter table in the official Local API manual reviewed. Real WebServer validation is required before considering it confirmed.
-
 
 ## 1.9.1-lab.16 - Local IAQ polling and CAI state
 
@@ -285,7 +285,6 @@ This release promotes the tested Airzone Control development line to the stable 
 
 - IAQ polling must be tested against the real WebServer. The route and query parameters are based on community Local API examples; compatibility with all firmware versions is not assumed.
 
-
 ## 1.9.1-lab.15 - Eco-Adapt state labels and temperature unit name
 
 ### Fixed
@@ -293,7 +292,6 @@ This release promotes the tested Airzone Control development line to the stable 
 - The Eco-Adapt sensor maps the internal values `off`, `manual`, `a`, `a_p` and `a_pp` to the visible states Off, Manual, Eco, Eco+ and Eco++.
 - The Eco-Adapt sensor is named `Eco-Adapt mode`.
 - The `units` sensor is named `Temperature unit`; its state continues to report °C or °F.
-
 
 ## 1.9.1-lab.14 - Fix Eco-Adapt transport write gate
 
@@ -308,7 +306,6 @@ This release promotes the tested Airzone Control development line to the stable 
 
 - Version `lab.13` added the selector and dedicated writer, but the central HTTP layer rejected the payload before sending it. This version fixes that omission.
 - Actual write compatibility with the WebServer still requires testing after the local gate is passed.
-
 
 ## 1.9.1-lab.13 - Per-zone Eco-Adapt selector
 
@@ -325,7 +322,6 @@ This release promotes the tested Airzone Control development line to the stable 
 
 - Eco-Adapt write support is based on community reports of the Local API and must be tested against a real WebServer.
 - The write is not automatically repeated if the subsequent readback does not confirm the requested value.
-
 
 ## 1.9.1-lab.12 - Stage acknowledgement and entity names
 
@@ -533,3 +529,4 @@ This release promotes the tested Airzone Control development line to the stable 
 ## 1.5.0
 
 - Added per-zone selects, Global Mode select, Webserver sensors and Hotel buttons.
+

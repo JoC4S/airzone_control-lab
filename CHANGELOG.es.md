@@ -2,6 +2,23 @@
 
 # Historial de Cambios
 
+## 1.10.1 - Conservación de la consigna objetivo con la zona apagada
+
+### Corregido
+
+- La lectura posterior al apagado ya no sustituye la última consigna objetivo confirmada por el valor alternativo que devuelve la Local API.
+- Las lecturas HVAC periódicas completas conservan esa consigna mientras la zona permanece apagada, evitando que una consulta posterior haga retroceder el valor de Home Assistant.
+- Al encender una zona se verifican tanto el estado de encendido como la consigna conservada, cuando está disponible. El cambio de OFF a un modo de funcionamiento realiza la misma comprobación.
+- Una escritura explícita de consigna con la zona apagada sigue siendo la referencia después de que su propia lectura confirme el valor solicitado.
+- Los demás campos de la zona, incluidas las consignas separadas de calefacción y refrigeración, siguen procediendo de la API.
+
+Esta versión estable incorpora la corrección de conservación de consigna validada en la instalación real.
+
+### Validación
+
+- GitHub Actions completado correctamente: compilación Python, pruebas unitarias y validación de manifiestos JSON.
+- Verificado en la instalación real: cambio de consigna de 17 a 19 °C, apagado, refresco periódico durante más de 70 segundos, cambio de consigna estando apagado (19 a 18 °C), segundo refresco durante más de 70 segundos y posterior encendido. Home Assistant conservó el estado OFF y la consigna esperada; al volver a encender, Home Assistant y Blueface coincidieron en ON y 18 °C.
+
 ## 1.10.0 - Versión estable
 
 Airzone Control (JoC4S) `1.10.0` convierte en versión estable la línea de desarrollo probada.
@@ -26,21 +43,6 @@ Airzone Control (JoC4S) `1.10.0` convierte en versión estable la línea de desa
 
 - GitHub Actions: compilación Python, pruebas del transporte HTTP y validación de manifiestos JSON superadas.
 - Instalación y pruebas funcionales en Home Assistant `2026.12.2`; las pruebas manuales en la instalación mostraron una mejora de respuesta de las órdenes HVAC. No se registró una medición cuantitativa de latencia.
-
-## 1.10.1-lab.32 - Conservación de la consigna objetivo con la zona apagada
-
-### Corregido
-
-- La lectura posterior al apagado ya no sustituye la última consigna objetivo confirmada por el valor alternativo que devuelve la Local API.
-- Las lecturas HVAC periódicas completas conservan esa consigna mientras la zona permanece apagada, evitando que una consulta posterior haga retroceder el valor de Home Assistant.
-- Al encender una zona se verifican tanto el estado de encendido como la consigna conservada, cuando está disponible. El cambio de OFF a un modo de funcionamiento realiza la misma comprobación.
-- Una escritura explícita de consigna con la zona apagada sigue siendo la referencia después de que su propia lectura confirme el valor solicitado.
-- Los demás campos de la zona, incluidas las consignas separadas de calefacción y refrigeración, siguen procediendo de la API.
-
-### Validación
-
-- GitHub Actions debe superar la compilación Python, las pruebas unitarias y la validación de manifiestos JSON.
-- La prueba en el equipo físico debe confirmar que la consigna se conserva tras apagar, consultar periódicamente, modificarla con la zona apagada y volver a encender.
 
 ## 1.10.1-lab.31 - Conservación del estado de encendido al modificar solo la consigna
 
@@ -251,7 +253,6 @@ Esta versión convierte en versión estable `1.9.1` la línea de desarrollo prob
 
 - El estado Antihielo continúa siendo de solo lectura por la Local API documentada. No se ofrece un control desde Home Assistant hasta disponer de una vía de escritura compatible y verificable.
 
-
 ## 1.9.1-lab.17 - Control de Antihielo por zona
 
 ### Añadido
@@ -264,7 +265,6 @@ Esta versión convierte en versión estable `1.9.1` la línea de desarrollo prob
 ### Validación pendiente
 
 - La escritura de `antifreeze` está implementada en un binding comunitario de openHAB, pero no aparece en la tabla de parámetros PUT del manual oficial de Local API consultado. Debe validarse en el Webserver real antes de considerarla confirmada.
-
 
 ## 1.9.1-lab.16 - Lectura local de IAQ y estado CAI
 
@@ -285,7 +285,6 @@ Esta versión convierte en versión estable `1.9.1` la línea de desarrollo prob
 
 - La lectura IAQ debe probarse con el Webserver real. La ruta y los parámetros se basan en ejemplos comunitarios de la Local API; no se da por confirmada la compatibilidad con todos los firmwares.
 
-
 ## 1.9.1-lab.15 - Traducción de estados Eco-Adapt y unidad de temperatura
 
 ### Corregido
@@ -293,7 +292,6 @@ Esta versión convierte en versión estable `1.9.1` la línea de desarrollo prob
 - El sensor Eco-Adapt transforma los valores internos `off`, `manual`, `a`, `a_p` y `a_pp` en los estados visibles Apagado, Manual, Eco, Eco+ y Eco++.
 - El nombre del sensor Eco-Adapt pasa a ser `Modo Eco-Adapt`.
 - El sensor `units` pasa a identificarse como `Unidad de temperatura`; su estado sigue indicando °C o °F.
-
 
 ## 1.9.1-lab.14 - Corrección de la ruta de escritura Eco-Adapt
 
@@ -308,7 +306,6 @@ Esta versión convierte en versión estable `1.9.1` la línea de desarrollo prob
 
 - La versión `lab.13` incorporaba el selector y su método específico, pero la capa HTTP central bloqueaba el payload antes de enviarlo. Esta versión corrige esa omisión.
 - La compatibilidad real de la escritura con el WebServer sigue pendiente de validación tras superar el bloqueo local.
-
 
 ## 1.9.1-lab.13 - Selector Eco-Adapt por zona
 
@@ -325,7 +322,6 @@ Esta versión convierte en versión estable `1.9.1` la línea de desarrollo prob
 
 - La escritura Eco-Adapt se basa en pruebas comunitarias de la Local API y debe verificarse en el WebServer real de cada instalación compatible.
 - No se repite automáticamente una escritura si la lectura posterior no confirma el valor solicitado.
-
 
 ## 1.9.1-lab.12 - Confirmación de etapas y nombres de entidades
 
@@ -534,3 +530,4 @@ Esta versión convierte en versión estable `1.9.1` la línea de desarrollo prob
 ## 1.5.0
 
 - Añadidos selects por zona, selector de Modo Global, sensores del Webserver y botones Hotel.
+
