@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+from pathlib import Path
+import unittest
+
+
+MODULE_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "custom_components"
+    / "airzone_control"
+    / "hvac_command_lock.py"
+)
+SPEC = importlib.util.spec_from_file_location(
+    "airzone_hvac_command_lock_lab", MODULE_PATH
+)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"Unable to load HVAC command lock from {MODULE_PATH}")
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+serialize_hvac_command = MODULE.serialize_hvac_command
+periodic_refresh_overlapped_command = MODULE.periodic_refresh_overlapped_command
+
+
+class DummyCoordinator:
+    def __init__(self) -> None:
+        self._hvac_command_lock = asyncio.Lock()
+        self._hvac_command_generation = 0
+        self._pending_hvac_commands = 0
+        self.active_commands = 0
+        self.max_active_commands = 0
+
+    @serialize_hvac_command
+    async def command(
+        self, name: str, delay: float, fail: bool = False
+    ) -> str:
+        self.active_commands += 1
+        self.max_active_commands = max(
+            self.max_active_commands, self.active_commands
+        )
+        try:
+            await asyncio.sleep(delay)
+            if fail:
+                raise RuntimeError("simulated command failure")
+            return name
+        finally:
+            self.active_commands -= 1
+
+    @serialize_hvac_command
+    async def hold(
+        self, started: asyncio.Event, release: asyncio.Event
+    ) -> None:
+        started.set()
+        await release.wait()
+
+
+class HvacCommandLockTests(unittest.IsolatedAsyncioTestCase):
+    async def test_commands_are_serialized(self) -> None:
+        coordinator = DummyCoordinator()
+        results = await asyncio.gather(
+            coordinator.command("first", 0.02),
+            coordinator.command("second", 0.02),
+        )
+        self.assertEqual(set(results), {"first", "second"})
+        self.assertEqual(coordinator.max_active_commands, 1)
+        self.assertEqual(coordinator._hvac_command_generation, 2)
+        self.assertEqual(coordinator._pending_hvac_commands, 0)
+        self.assertFalse(coordinator._hvac_command_lock.locked())
+
+    async def test_pending_counter_covers_the_complete_command(self) -> None:
+        coordinator = DummyCoordinator()
+        started = asyncio.Event()
+        release = asyncio.Event()
+        task = asyncio.create_task(coordinator.hold(started, release))
+        await started.wait()
+        self.assertEqual(coordinator._pending_hvac_commands, 1)
+        self.assertEqual(coordinator._hvac_command_generation, 1)
+        self.assertTrue(coordinator._hvac_command_lock.locked())
+        release.set()
+        await task
+        self.assertEqual(coordinator._pending_hvac_commands, 0)
+        self.assertFalse(coordinator._hvac_command_lock.locked())
+
+    async def test_failed_command_releases_lock_and_pending_counter(self) -> None:
+        coordinator = DummyCoordinator()
+        with self.assertRaisesRegex(RuntimeError, "simulated command failure"):
+            await coordinator.command("failure", 0, fail=True)
+        self.assertEqual(coordinator._pending_hvac_commands, 0)
+        self.assertFalse(coordinator._hvac_command_lock.locked())
+
+    def test_periodic_refresh_overlap_detection(self) -> None:
+        self.assertFalse(periodic_refresh_overlapped_command(4, 4, False))
+        self.assertTrue(periodic_refresh_overlapped_command(4, 5, False))
+        self.assertTrue(periodic_refresh_overlapped_command(4, 4, True))
+
+
+if __name__ == "__main__":
+    unittest.main()

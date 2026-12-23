@@ -27,6 +27,20 @@ Airzone Control (JoC4S) `1.10.0` convierte en versión estable la línea de desa
 - GitHub Actions: compilación Python, pruebas del transporte HTTP y validación de manifiestos JSON superadas.
 - Instalación y pruebas funcionales en Home Assistant `2026.12.2`; las pruebas manuales en la instalación mostraron una mejora de respuesta de las órdenes HVAC. No se registró una medición cuantitativa de latencia.
 
+## 1.10.1-lab.27 - Serialización de órdenes HVAC y protección de actualizaciones periódicas
+
+### Modificado
+
+- Serializa los ocho métodos de escritura HVAC de una zona para evitar que las operaciones se solapen, incluida la validación de la respuesta y la actualización de confirmación cuando está solicitada.
+- Mantiene cada orden HVAC marcada como pendiente durante toda la operación y aplaza las consultas IAQ adicionales mientras la orden está activa.
+- Omite una actualización periódica que comienza mientras hay una orden activa. Si una orden comienza durante una actualización periódica, esta no publica su posible snapshot HVAC obsoleto.
+- Conserva el bloqueo de transporte HTTP, los payloads de escritura, los validadores de respuesta y los identificadores de entidades.
+
+### Validación
+
+- La compilación Python, las pruebas mediante `unittest` y la validación de manifiestos JSON deben superarse antes de probar el equipo físico.
+- La secuenciación real de órdenes y el comportamiento del estado de climatización todavía deben verificarse con el WebServer Local API desde Home Assistant.
+
 ## 1.9.1-lab.26 - Respuesta más rápida a órdenes HVAC
 
 ### Modificado

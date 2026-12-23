@@ -19,6 +19,10 @@ from .const import (
     MAX_LOCAL_SCAN_INTERVAL,
 )
 from .airzone_http import AirzoneHttpClient, AirzoneHttpError
+from .hvac_command_lock import (
+    periodic_refresh_overlapped_command,
+    serialize_hvac_command,
+)
 from .api_modes import allowed_hvac_modes_for_zone, HVAC_TO_API_MODE
 from .write_policy import allowed_zone_speeds, allowed_zone_stages
 from .write_policy import (
@@ -102,6 +106,8 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         self._http_client = AirzoneHttpClient()
         self._request_lock = asyncio.Lock()
         self._data_refresh_lock = asyncio.Lock()
+        self._hvac_command_lock = asyncio.Lock()
+        self._hvac_command_generation = 0
         self._pending_hvac_commands = 0
         self._request_number = 0
         requested_scan_seconds = int(scan_interval or DEFAULT_SCAN_INTERVAL)
@@ -1202,9 +1208,16 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         )
 
     async def _async_update_data(self) -> dict[Tuple[int,int], dict]:
-        """Run the regular complete refresh under the shared data-refresh lock."""
+        """Run a refresh without publishing data overlapped by an HVAC command."""
         async with self._data_refresh_lock:
-            return await self._async_update_data_full()
+            if self._hvac_command_lock.locked() and self.data is not None:
+                _LOGGER.debug(
+                    "Deferring periodic refresh while an HVAC command is in progress"
+                )
+                return self.data
+
+            command_generation = self._hvac_command_generation
+            return await self._async_update_data_full(command_generation)
 
     async def async_refresh_hvac_only(self) -> None:
         """Refresh HVAC entities immediately after a write, without waiting for IAQ."""
@@ -1222,7 +1235,9 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
         finally:
             self._pending_hvac_commands = max(0, self._pending_hvac_commands - 1)
 
-    async def _async_update_data_full(self) -> dict[Tuple[int,int], dict]:
+    async def _async_update_data_full(
+        self, command_generation: int
+    ) -> dict[Tuple[int,int], dict]:
         self._update_count += 1
         # 1) HVAC (todas las zonas)
         try:
@@ -1305,6 +1320,17 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                 self.iaqs = {}
                 self.iaq_update_success = True
 
+        # Do not publish a periodic snapshot if an HVAC command overlapped it.
+        if self.data is not None and periodic_refresh_overlapped_command(
+            command_generation,
+            self._hvac_command_generation,
+            self._hvac_command_lock.locked(),
+        ):
+            _LOGGER.debug(
+                "Discarding periodic HVAC snapshot because a command overlapped the refresh"
+            )
+            return self.data
+
         # 4) Perfiles de sistema
         self._update_system_profiles(mapped)
 
@@ -1327,6 +1353,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             "Only one-zone setpoint changes are enabled in Airzone Control lab"
         )
 
+    @serialize_hvac_command
     async def async_set_zone_temperature(
         self,
         system_id: int,
@@ -1346,6 +1373,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             await self.async_refresh_hvac_only()
         return result
 
+    @serialize_hvac_command
     async def async_set_zone_power(
         self,
         system_id: int,
@@ -1365,6 +1393,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             await self.async_refresh_hvac_only()
         return result
 
+    @serialize_hvac_command
     async def async_set_zone_mode(
         self,
         system_id: int,
@@ -1396,6 +1425,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             await self.async_refresh_hvac_only()
         return result
 
+    @serialize_hvac_command
     async def async_set_zone_speed(
         self,
         system_id: int,
@@ -1422,6 +1452,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             await self.async_refresh_hvac_only()
         return result
 
+    @serialize_hvac_command
     async def async_set_zone_stage(
         self,
         system_id: int,
@@ -1481,6 +1512,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             ) from err
         return result
 
+    @serialize_hvac_command
     async def async_set_zone_eco_adapt(
         self,
         system_id: int,
@@ -1549,6 +1581,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             ) from err
         return result
 
+    @serialize_hvac_command
     async def async_set_zone_ionization_mode(
         self,
         system_id: int,
@@ -1622,6 +1655,7 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
             ) from err
         return result
 
+    @serialize_hvac_command
     async def async_set_zone_sleep(
         self,
         system_id: int,
