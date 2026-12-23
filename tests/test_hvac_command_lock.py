@@ -157,6 +157,73 @@ class HvacCommandLockTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(merged[(1, 2)], updated)
         self.assertEqual(len(merged), 3)
 
+    def test_scoped_partial_readback_preserves_missing_zone_fields(self) -> None:
+        current = {
+            (1, 2): {
+                "systemID": 1,
+                "zoneID": 2,
+                "on": 0,
+                "mode": 2,
+                "roomTemp": 20.5,
+                "setpoint": 16.0,
+            }
+        }
+        partial = {
+            "systemID": 1,
+            "zoneID": 2,
+            "setpoint": 19.0,
+        }
+
+        merged = merge_hvac_zone_snapshot(current, partial)
+
+        self.assertEqual(merged[(1, 2)]["on"], 0)
+        self.assertEqual(merged[(1, 2)]["mode"], 2)
+        self.assertEqual(merged[(1, 2)]["roomTemp"], 20.5)
+        self.assertEqual(merged[(1, 2)]["setpoint"], 19.0)
+
+    def test_setpoint_readback_cannot_change_cached_power_state(self) -> None:
+        current = {
+            (1, 2): {
+                "systemID": 1,
+                "zoneID": 2,
+                "on": 0,
+                "setpoint": 16.0,
+            }
+        }
+        response = {
+            "systemID": 1,
+            "zoneID": 2,
+            "on": 1,
+            "setpoint": 19.0,
+        }
+
+        merged = merge_hvac_zone_snapshot(
+            current,
+            response,
+            preserve_fields=("on",),
+        )
+
+        self.assertEqual(merged[(1, 2)]["on"], 0)
+        self.assertEqual(merged[(1, 2)]["setpoint"], 19.0)
+
+    def test_power_readback_can_update_power_state(self) -> None:
+        current = {
+            (1, 2): {
+                "systemID": 1,
+                "zoneID": 2,
+                "on": 0,
+            }
+        }
+        response = {
+            "systemID": 1,
+            "zoneID": 2,
+            "on": 1,
+        }
+
+        merged = merge_hvac_zone_snapshot(current, response)
+
+        self.assertEqual(merged[(1, 2)]["on"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1320,9 +1320,15 @@ class AirzoneCoordinator(DataUpdateCoordinator[dict[Tuple[int,int], dict]]):
                             and expected_values is not None
                             and hvac_readback_matches(actual_zone, expected_values)
                         ):
+                            preserve_fields = (
+                                ()
+                                if "on" in expected_values
+                                else ("on",)
+                            )
                             mapped = merge_hvac_zone_snapshot(
                                 self.data,
                                 actual_zone,
+                                preserve_fields=preserve_fields,
                             )
                             confirmed = True
                             _LOGGER.debug(

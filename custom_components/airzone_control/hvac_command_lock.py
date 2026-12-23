@@ -84,8 +84,9 @@ def build_zone_readback_payload(system_id: int, zone_id: int) -> dict[str, int]:
 def merge_hvac_zone_snapshot(
     current_data: dict[tuple[int, int], dict] | None,
     updated_zone: dict,
+    preserve_fields: tuple[str, ...] = (),
 ) -> dict[tuple[int, int], dict]:
-    """Replace one zone in the cached snapshot while preserving every other zone."""
+    """Merge a partial one-zone readback without discarding cached zone fields."""
     if not isinstance(updated_zone, dict):
         raise ValueError("The HVAC readback must contain one zone object")
 
@@ -99,5 +100,14 @@ def merge_hvac_zone_snapshot(
         raise ValueError("The HVAC readback zone identifiers must be positive")
 
     merged = dict(current_data or {})
-    merged[(sid, zid)] = dict(updated_zone)
+    zone_key = (sid, zid)
+    merged_zone = dict(merged.get(zone_key) or {})
+    preserved = {
+        field: merged_zone[field]
+        for field in preserve_fields
+        if field in merged_zone
+    }
+    merged_zone.update(updated_zone)
+    merged_zone.update(preserved)
+    merged[zone_key] = merged_zone
     return merged

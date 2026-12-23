@@ -27,6 +27,20 @@ Airzone Control (JoC4S) `1.10.0` promotes the tested development line to a stabl
 - GitHub Actions: Python compilation, HTTP transport tests and JSON manifest validation passed.
 - Installed and exercised in Home Assistant `2026.12.2`; manual tests on the installation observed improved response to HVAC commands. No quantitative latency benchmark was recorded.
 
+## 1.10.1-lab.31 - Preserve power state during setpoint-only updates
+
+### Fixed
+
+- Scoped one-zone HVAC readbacks now merge returned fields into the cached zone instead of replacing the complete zone record.
+- A setpoint-only write preserves the previously confirmed zone power state. It cannot change the Home Assistant climate state to ON because the readback omitted or inconsistently returned the `on` field.
+- Explicit power/mode writes continue to update the power state from their own confirmed readback.
+- Other cached zone fields and unrelated zones remain intact.
+
+### Validation
+
+- GitHub Actions must pass Python compilation, the unit test suite and JSON manifest checks before physical-device testing.
+- Rapid setpoint changes while OFF must be verified on the real Local API WebServer and Blueface.
+
 ## 1.10.1-lab.30 - Confirm writes with a one-zone HVAC readback
 
 ### Changed
